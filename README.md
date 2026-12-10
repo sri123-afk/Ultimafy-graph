@@ -67,6 +67,8 @@ Ultimafy-Graph is a protocol, so its savings come from the engines it routes to 
 
 **Measure it on your own repo:** run the same questions with and without the skill, and compare tool calls and tokens (`graphify benchmark`, or the skill's `scripts/cost_ledger.py` for per-task logs). Don't trust any number you haven't reproduced, including ours.
 
+**Our numbers:** the [benchmark](https://github.com/sri123-afk/Ultimafy-graph/tree/main/benchmark) asks six code questions on Hono in four setups (a plain agent, CodeGraph + Graphify alone, and both with this skill, left to load itself or invoked) and grades every answer blind. The engines raised accuracy from 82% to 91%. On those short questions the skill added no accuracy and cost about 35% more per question when invoked. Its rules target longer investigations and written deliverables, which the benchmark doesn't cover yet. The method, full results and the scripts to rerun it are all in that folder.
+
 ---
 
 ## Autonomy Tiers & Gates
