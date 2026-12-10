@@ -14,6 +14,8 @@ Ultimafy-Graph is a **protocol layer**, not an indexer. It routes each question 
 
 Both are optional. Without them the protocol still works (Degraded Mode, §8).
 
+**Paths:** `scripts/`, `references/` and `assets/` are in this skill's own folder, not the user's project. Run scripts from the project root by full path, e.g. `bash <skill-dir>/scripts/update.sh --check` (in Claude Code, `<skill-dir>` is the base directory shown when this skill loads). Every `scripts/...` command below means that.
+
 ---
 
 ## 1. Prime Directives

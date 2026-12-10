@@ -75,7 +75,7 @@ Load when executing a multi-step task. `T#` = template in [output-templates.md](
 ## WF9 Architecture audit
 1. `graphify god-nodes --top 15 --json` → drop noise (strategic-playbook §6) → top 5–10.
 2. Surprising connections + low-cohesion communities from `GRAPH_REPORT.md`.
-3. `codegraph cycles`.
+3. `codegraph cycles` (if available; else manual import scan).
 4. Combine with churn (WF15). Risk = centrality × churn, not centrality alone.
 5. `codegraph impact` on the top 3 to quantify.
 6. Backlog ranked by risk × effort (business-lens §4 ranges).

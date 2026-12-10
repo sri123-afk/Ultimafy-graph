@@ -17,7 +17,7 @@ Load when the audience is non-technical or a decision-maker, or for estimates, b
 | High blast radius | Prod-caller count, communities | Larger QA scope, slower releases | Feature flag; targeted regression suite |
 | Dead code | Two-witness evidence | Maintenance drag, unpatched attack surface | Staged removal |
 | Docs drift | Drift ledger | Onboarding drag, support load, integration errors | Generate docs from code; drift check in CI |
-| Cycles | `codegraph cycles` | Can't split or extract modules; slower builds | Extract shared leaf module |
+| Cycles | `codegraph cycles` (if detect reports `features.cycles`) | Can't split or extract modules; slower builds | Extract shared leaf module |
 | Test gap | `affected` = 0 for changed source | Defects reach users undetected | Add tests before changing |
 | Unguarded route / PII flow | WF17 finding | Security / regulatory exposure | Fix before release; involve security |
 
