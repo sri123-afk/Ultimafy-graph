@@ -21,6 +21,39 @@ Ultimafy-Graph tackles this in four ways:
 
 ---
 
+## Worked example: "Is this function safe to delete?"
+
+A real run on [Hono](https://github.com/honojs/hono) (commit `4768f66`), with CodeGraph and Graphify indexed and the skill invoked. The model was Claude Sonnet 5.5.
+
+> **Question:** Is `getFilePath` in `src/utils/filepath.ts` used anywhere? Is it safe to delete it?
+
+**What the agent did (2 tool calls, ~11 s):**
+1. `rg -n -w getFilePath`: a word-boundary search of the whole repo.
+2. `graphify query "who uses getFilePath in src/utils/filepath.ts"`, plus a search for `filepath` in config files.
+
+**Its answer (trimmed):**
+
+> **No, don't delete it. Nothing in the app imports `getFilePath`, but it is part of the package's public API.**
+>
+> **Usage in the repo** (`rg -w` and CodeGraph agree; both are `EXTRACTED`):
+> - **Internal callers:** none. The only non-test reference is its own definition at `src/utils/filepath.ts:12-30`.
+> - **Tests:** the `describe('getFilePath')` block at `src/utils/filepath.test.ts:60-72` exercises it.
+>
+> **Public exposure** (why deleting is unsafe):
+> - `jsr.json:84` publishes `"./utils/filepath"`, so external consumers can import it directly.
+> - `package.json:276` has a `./utils/*` export wildcard, which also exposes it. This line came from the graphify query. I didn't read the file myself.
+>
+> **Confidence:** high that nothing internal uses it. Whether external users depend on it is unknown, because that would be outside this repo, so I'd treat it as `AMBIGUOUS`.
+
+This shows the skill's main rules at work:
+- **Two independent checks** before calling anything unused: the index, and a word-boundary search that also covers configs.
+- **Confidence labels** on each claim.
+- **`file:line` citations** you can open. Every one above matches the source at that commit.
+
+The catch that matters is the `package.json` wildcard export. A plain agent without the indexes missed it in both of our test runs, and one run said `package.json` doesn't export the function at all. With the indexes installed, the agent found it with or without this skill.
+
+---
+
 ## What to expect (and how to measure it)
 
 Ultimafy-Graph is a protocol, so its savings come from the engines it routes to and from the discipline it enforces (no re-reads, range reads, batched queries, no indexing tiny repos).
