@@ -61,3 +61,6 @@ tmp/
 *.zip
 dist/
 
+
+# Benchmark working files (clones, indexes, transcripts)
+benchmark/work/

@@ -1,0 +1,51 @@
+{
+ "q1_trace": {"max": 8, "items": [
+  "Entry is `fetch` in src/hono-base.ts (~line 415), which calls the private `#dispatch` (~line 341)",
+  "HEAD requests are handled by re-dispatching as GET and returning a body-less Response",
+  "The path is computed with `this.getPath(request, { env })` (getPath / getPathNoStrict from src/utils/url.ts)",
+  "Routing: `this.router.match(method, path)` returns the match result",
+  "A `new Context(...)` is created with path, matchResult, env, executionCtx, notFoundHandler, errorHandler",
+  "Single-handler fast path: if only one handler matched, it is called directly without `compose`; an undefined result falls back to c.res if finalized, else the notFound handler",
+  "Multiple handlers: `compose(matchResult[0], errorHandler, notFoundHandler)` from src/compose.ts runs middleware/handlers in order via `next()`",
+  "After compose, if the context is not finalized an error is thrown; errors go to `#handleError` -> errorHandler; finally `context.res` is returned"
+ ]},
+ "q2_impact": {"max": 7, "items": [
+  "Caller: `getPathPrefixLength` in src/utils/mount.ts (call at ~line 29)",
+  "Caller: `basePath` in src/helper/route/index.ts (call at ~line 125)",
+  "Caller: `Node.insert` (method) in src/router/trie-router/node.ts (call at ~line 38)",
+  "Test: src/utils/url.test.ts",
+  "Test: src/helper/route/index.test.ts",
+  "Test: trie-router tests (src/router/trie-router/node.test.ts and/or router.test.ts)",
+  "Test: mount-related tests (src/utils/mount.test.ts and/or src/middleware/mount/index.test.ts)"
+ ]},
+ "q3_dead": {"max": 4, "items": [
+  "States no other source file in src/ calls getFilePath (only its own tests in src/utils/filepath.test.ts)",
+  "Identifies that it is part of the published public API: package.json `exports` has a `./utils/*` wildcard (so `hono/utils/filepath` is importable) and/or jsr.json exports ./utils/filepath",
+  "Specifically finds the package.json `./utils/*` wildcard export (not only jsr.json); saying package.json does NOT export it is a factual error and earns 0 for this item",
+  "Verdict: NOT safe to delete without treating it as a breaking change for downstream users"
+ ]},
+ "q4_tests": {"max": 7, "items": [
+  "src/utils/cookie.test.ts",
+  "src/helper/cookie/index.test.ts",
+  "src/middleware/jwt/index.test.ts",
+  "src/middleware/jwk/index.test.ts",
+  "src/client/client.test.ts",
+  "src/validator/validator.test.ts (validator imports helper/cookie)",
+  "src/middleware/language/index.test.ts (language middleware imports helper/cookie)"
+ ]},
+ "q5_error": {"max": 5, "items": [
+  "Thrown in `#dispatch` in src/hono-base.ts (~lines 391-394)",
+  "Condition: after running the composed handlers, `context.finalized` is false (no Response was set/returned)",
+  "This path is only taken when more than one handler/middleware matched, i.e. via `compose`",
+  "Single handler: the fast path skips compose and, if the handler returns nothing, falls back to c.res (if finalized) or the notFound handler instead of throwing",
+  "Fix: return a Response from the handler (e.g. `return c.text(...)`) and/or `await next()` in middleware"
+ ]},
+ "q6_risk": {"max": 6, "items": [
+  "Names src/types.ts as high-risk because many files depend on it (~59 source files import it)",
+  "Names src/context.ts as high-risk because many files depend on it (~50 source files import it)",
+  "Names a core request-path file (src/hono-base.ts and/or src/compose.ts) or the router (src/router.ts / router implementations) with a sound reason",
+  "Gives concrete evidence (counts of dependents/importers, callers, or test coverage), not just assertions",
+  "Explains in plain language a non-technical manager can follow (impact on users/releases, not just jargon)",
+  "Gives an actionable recommendation (e.g. extra review, full test run, staged rollout) for changes to these files"
+ ]}
+}

@@ -1,0 +1,8 @@
+[
+  {"id": "q1_trace", "prompt": "When a request reaches `app.fetch` in this framework, which functions run, in order, until the matched route handler is called and a Response is returned? Include what happens when there is only one handler versus several."},
+  {"id": "q2_impact", "prompt": "I want to change the behaviour of `getPattern` in src/utils/url.ts. What code calls it (file and enclosing function), and which test files should I run after the change?"},
+  {"id": "q3_dead", "prompt": "Is `getFilePath` in src/utils/filepath.ts used anywhere? Is it safe to delete it?"},
+  {"id": "q4_tests", "prompt": "I'm changing src/utils/cookie.ts. Which test files should I run to cover the change?"},
+  {"id": "q5_error", "prompt": "A user reports this error: \"Context is not finalized. Did you forget to return a Response object or `await next()`?\". Where is it thrown, under exactly what condition, and why doesn't it fire for a route that has only a single handler?"},
+  {"id": "q6_risk", "prompt": "Which three source files in src/ are the riskiest to change, and why? Write it for a non-technical engineering manager, with evidence."}
+]
