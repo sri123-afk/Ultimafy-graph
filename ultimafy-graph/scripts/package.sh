@@ -3,11 +3,15 @@
 # Output: <repo>/dist/ultimafy-graph.{tar.gz,zip,skill} + checksums.sha256
 set -euo pipefail
 
+# Stop macOS tar/zip from adding AppleDouble "._*" files (extended attributes,
+# e.g. com.apple.provenance) to the archives. No effect on Linux.
+export COPYFILE_DISABLE=1
+
 SKILL_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SKILL_NAME="$(basename "$SKILL_PATH")"
 REPO_ROOT="$(dirname "$SKILL_PATH")"
 OUTPUT_DIR="$REPO_ROOT/dist"
-EXCLUDES=(--exclude='.DS_Store' --exclude='__pycache__' --exclude='*.pyc' \
+EXCLUDES=(--exclude='.DS_Store' --exclude='._*' --exclude='__MACOSX' --exclude='__pycache__' --exclude='*.pyc' \
           --exclude='.ultima' --exclude='.codegraph' --exclude='graphify-out')
 
 echo "Building ${SKILL_NAME} bundles from ${SKILL_PATH}..."
@@ -23,8 +27,24 @@ tar -czf "$OUTPUT_DIR/${SKILL_NAME}.tar.gz" "${EXCLUDES[@]}" -C "$REPO_ROOT" "$S
 
 # zip / .skill also contain the top-level folder, matching the tarball layout
 (cd "$REPO_ROOT" && zip -r -q "$OUTPUT_DIR/${SKILL_NAME}.zip" "$SKILL_NAME" \
-    -x '*.DS_Store' '*__pycache__*' '*.pyc' '*/.ultima/*' '*/.codegraph/*' '*/graphify-out/*')
+    -x '*.DS_Store' '*/._*' '._*' '*__MACOSX*' '*__pycache__*' '*.pyc' '*/.ultima/*' '*/.codegraph/*' '*/graphify-out/*')
 cp "$OUTPUT_DIR/${SKILL_NAME}.zip" "$OUTPUT_DIR/${SKILL_NAME}.skill"
+
+# Fail the build if any OS junk slipped in. Python is used because macOS `tar -t`
+# hides "._*" entries when listing, so they cannot be spotted with tar itself.
+python3 - "$OUTPUT_DIR/${SKILL_NAME}.tar.gz" "$OUTPUT_DIR/${SKILL_NAME}.zip" <<'PY'
+import sys, tarfile, zipfile
+def junk(name):
+    base = name.rstrip('/').split('/')[-1]
+    return base.startswith('._') or base in ('.DS_Store', '__MACOSX') or '__MACOSX/' in name
+tar_path, zip_path = sys.argv[1], sys.argv[2]
+with tarfile.open(tar_path) as t:
+    bad = [n for n in t.getnames() if junk(n)]
+with zipfile.ZipFile(zip_path) as z:
+    bad += [n for n in z.namelist() if junk(n)]
+if bad:
+    sys.exit("package.sh: OS junk found in archives:\n  " + "\n  ".join(bad))
+PY
 
 (cd "$OUTPUT_DIR" && shasum -a 256 "${SKILL_NAME}".tar.gz "${SKILL_NAME}".zip "${SKILL_NAME}".skill > checksums.sha256)
 ls -lh "$OUTPUT_DIR"

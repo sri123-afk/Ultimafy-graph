@@ -1,23 +1,23 @@
 # Ultimafy-Graph
 
-**Cost-Optimised, Evidence-First Codebase and Knowledge-Graph Intelligence Protocol**
+**Helps AI coding agents understand your codebase faster and cheaper, with answers you can check.**
 
-Ultimafy-Graph is an open-source agent skill and operational protocol for AI coding agents (Claude Code, Google Antigravity, Cursor, OpenCode, Codex). It fuses deterministic AST code indexing with multimodal topological network analysis and an executive business translation layer.
+Ultimafy-Graph is an open-source skill for AI coding agents (Claude Code, Google Antigravity, Cursor, OpenCode, Codex). It teaches the agent to look things up in a code index instead of reading file after file, to back every claim with a file and line number you can check, and to explain technical risk in terms a manager can act on.
 
-> **Architecture Note:** Ultimafy-Graph is an **instruction and governance protocol layer**. The indexing engines, [CodeGraph](https://github.com/colbymchenry/codegraph) (tactical: symbols, callers, impact, affected tests) and [Graphify](https://github.com/Graphify-Labs/graphify) (strategic: communities, god nodes, code↔docs graph), are optional external tools. When installed, Ultimafy-Graph routes questions to them. When absent, it runs in **Degraded Mode** with targeted search discipline.
+> **How it works:** Ultimafy-Graph is a set of instructions and helper scripts. It does not index code itself. It works best with two optional open-source tools: [CodeGraph](https://github.com/colbymchenry/codegraph) answers precise questions ("who calls this function? which tests cover it?"), and [Graphify](https://github.com/Graphify-Labs/graphify) shows the big picture (how code and docs fit together, and which parts everything else depends on). If neither tool is installed, the skill still works with careful text search, just more slowly. This is called **Degraded Mode**.
 
 ---
 
 ## Why Ultimafy-Graph?
 
-Unguided coding agents spend much of their token budget and latency on iterative `grep`/`glob`/`read` loops, sometimes cite line numbers that don't exist, and describe structural debt in jargon that stakeholders can't evaluate.
+Left alone, a coding agent spends much of its time and tokens searching and re-reading files. It sometimes cites line numbers that don't exist, and it describes problems in jargon that non-engineers can't weigh.
 
-Ultimafy-Graph solves this with four core pillars:
+Ultimafy-Graph tackles this in four ways:
 
-1. **Token Thrift (The Cost Ladder):** Cheapest sufficient evidence first: context → CodeGraph → Graphify → targeted reads → incremental refresh → (gated) LLM extraction. Optional hash-chained cost ledger for benchmarking.
-2. **Deterministic Ground Truth:** Validation ends at disk, not at another LLM. `scripts/verify_citations.py` checks that cited files exist inside the repo, ranges are in bounds, and symbols/snippets appear there. Negative claims ("unused") need two independent witnesses.
-3. **Autonomy Tiers:** T0 (read-only), T1 (reversible edits), T2 (shared/irreversible, needs human approval). Risky edits are confirmed first; analysis is never blocked.
-4. **Executive Translation Layer:** Turns god nodes, churn × centrality hotspots, blast radius, and cycles into release risk, QA scope, key-person risk, and ranged estimates. Dollar figures only come from inputs you provide.
+1. **Spend less:** The agent tries the cheapest way to get an answer first: what it already knows, then the code index, then reading only the lines it needs. Costly AI processing of docs runs only with your consent. An optional log records what each task cost.
+2. **Answers you can check:** `verify_citations.py` confirms that every file and line the agent cites exists in your repo and contains the code it quotes. To call something "unused", the agent needs two separate pieces of evidence.
+3. **Safe by default:** Read-only work runs freely. Edits stay reversible on a branch. Merges, deploys, deletions and anything touching secrets wait for your approval.
+4. **Risk in plain English:** Findings such as "everything depends on this one file" or "this code changes often and has wide reach" become release risk, testing scope and effort ranges. Dollar figures appear only when you supply the rates.
 
 ---
 
@@ -30,9 +30,9 @@ Ultimafy-Graph is a protocol, so its savings come from the engines it routes to 
 | `codegraph_explore` instead of grep→read loops | One call returns verbatim source plus callers. CodeGraph publishes its own with/without-MCP benchmarks in its README |
 | `GRAPH_REPORT.md` / `graphify query --budget` | Architecture answers from a cached graph instead of reading dozens of files |
 | Proportionate output and gates | No mandatory footers, ledger calls, or verifier runs on trivial answers |
-| Code-only graph refresh (`scripts/update.sh`) | Keeps indexes fresh with zero LLM tokens |
+| Code-only graph refresh (the skill's `scripts/update.sh`) | Keeps indexes fresh with zero LLM tokens |
 
-**Measure it on your own repo:** run the same questions with and without the skill, and compare tool calls and tokens (`graphify benchmark`, or `scripts/cost_ledger.py` for per-task logs). Don't trust any number you haven't reproduced, including ours.
+**Measure it on your own repo:** run the same questions with and without the skill, and compare tool calls and tokens (`graphify benchmark`, or the skill's `scripts/cost_ledger.py` for per-task logs). Don't trust any number you haven't reproduced, including ours.
 
 ---
 
@@ -98,8 +98,8 @@ To download and verify the release archive before extracting:
 mkdir -p .agents/skills
 curl -fsSL -o /tmp/ultimafy-graph.tar.gz https://github.com/sri123-afk/Ultimafy-graph/releases/download/v1.0/ultimafy-graph.tar.gz
 
-# Optional: verify SHA-256 checksum
-curl -fsSL https://github.com/sri123-afk/Ultimafy-graph/releases/download/v1.0/checksums.sha256 | shasum -a 256 --check --ignore-missing
+# Optional: verify SHA-256 checksum (run in /tmp, where the archive was saved)
+curl -fsSL https://github.com/sri123-afk/Ultimafy-graph/releases/download/v1.0/checksums.sha256 | (cd /tmp && shasum -a 256 --check --ignore-missing)
 
 tar -xzf /tmp/ultimafy-graph.tar.gz -C .agents/skills/
 rm /tmp/ultimafy-graph.tar.gz
@@ -114,7 +114,7 @@ When neither engine is installed, Ultimafy-Graph runs in **Degraded Mode**: prec
 ```bash
 npm i -g @colbymchenry/codegraph && codegraph install -y -t auto   # CodeGraph + MCP wiring
 uv tool install graphifyy                                          # Graphify (PyPI name has two y's)
-bash scripts/update.sh --init                                      # build both indexes locally, no LLM
+bash ~/.claude/skills/ultimafy-graph/scripts/update.sh --init      # build both indexes locally, no LLM (use your install path)
 ```
 
 ---
@@ -156,36 +156,43 @@ ultimafy-graph/
 
 ## Tooling & Verification Commands
 
+The helper scripts live in the skill's `scripts/` folder, not in your project. Run them from your project's root and point `SKILL_DIR` at wherever you installed the skill:
+
+```bash
+SKILL_DIR=~/.claude/skills/ultimafy-graph   # or .agents/skills/ultimafy-graph, ~/.opencode/skills/ultimafy-graph, ...
+```
+
 ### 1. Detect Engines & Update Indexes
 ```bash
-bash scripts/detect_tools.sh .        # JSON: binaries, versions, freshness, stale files
-bash scripts/update.sh --check        # dry run (exit 10 = stale)
-bash scripts/update.sh                # refresh only stale engines (codegraph sync + graphify update)
-bash scripts/update.sh --init         # first-time local index build
-python3 scripts/preflight_estimate.py .   # code vs LLM-bound cost split, sensitive files
+bash "$SKILL_DIR/scripts/detect_tools.sh" .        # JSON: binaries, versions, freshness, stale files
+bash "$SKILL_DIR/scripts/update.sh" --check        # dry run (exit 10 = stale)
+bash "$SKILL_DIR/scripts/update.sh"                # refresh only stale engines (codegraph sync + graphify update)
+bash "$SKILL_DIR/scripts/update.sh" --init         # first-time local index build
+python3 "$SKILL_DIR/scripts/preflight_estimate.py" .   # code vs LLM-bound cost split, sensitive files
 ```
 
 ### 2. Verify Citations (Ground Truth Gate)
 ```bash
 # Validate citations from markdown response
-python3 scripts/verify_citations.py --input-file response.md
+python3 "$SKILL_DIR/scripts/verify_citations.py" --input-file response.md
 
 # Run canary integrity checks
-python3 scripts/verify_citations.py --canary
+python3 "$SKILL_DIR/scripts/verify_citations.py" --canary
 ```
 
 ### 3. Track Session Tokens and Audit Ledger
 ```bash
 # View session token savings report
-python3 scripts/cost_ledger.py report
+python3 "$SKILL_DIR/scripts/cost_ledger.py" report
 
 # Verify cryptographic hash-chain integrity
-python3 scripts/cost_ledger.py verify
+python3 "$SKILL_DIR/scripts/cost_ledger.py" verify
 ```
 
-### 4. Build Release Packages
+### 4. Build Release Packages (maintainers)
+From a clone of this repository:
 ```bash
-bash scripts/package.sh
+bash ultimafy-graph/scripts/package.sh   # writes dist/ and fails if macOS ._ junk gets into an archive
 ```
 
 ---
