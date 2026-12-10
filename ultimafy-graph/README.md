@@ -85,60 +85,7 @@ The agent **asks before editing** (it never refuses to analyze) when a change to
 
 ## Installation
 
-### For Claude Code
-```bash
-# Global installation (recommended)
-mkdir -p ~/.claude/skills
-curl -fsSL https://github.com/sri123-afk/Ultimafy-graph/releases/download/v1.0/ultimafy-graph.tar.gz | tar -xz -C ~/.claude/skills/
-
-# Or per-project installation
-mkdir -p .claude/skills
-curl -fsSL https://github.com/sri123-afk/Ultimafy-graph/releases/download/v1.0/ultimafy-graph.tar.gz | tar -xz -C .claude/skills/
-```
-
-### For Google Antigravity
-```bash
-# Global installation
-mkdir -p ~/.gemini/antigravity/skills
-curl -fsSL https://github.com/sri123-afk/Ultimafy-graph/releases/download/v1.0/ultimafy-graph.tar.gz | tar -xz -C ~/.gemini/antigravity/skills/
-
-# Or per-project installation
-mkdir -p .agents/skills
-curl -fsSL https://github.com/sri123-afk/Ultimafy-graph/releases/download/v1.0/ultimafy-graph.tar.gz | tar -xz -C .agents/skills/
-```
-
-### For OpenCode
-```bash
-mkdir -p ~/.opencode/skills
-curl -fsSL https://github.com/sri123-afk/Ultimafy-graph/releases/download/v1.0/ultimafy-graph.tar.gz | tar -xz -C ~/.opencode/skills/
-```
-
-### For Cursor
-Add a reference to the skill in your project's `.cursor/rules/ultimafy-graph.mdc` or `.cursorrules`:
-```markdown
-Always follow the Ultimafy-Graph protocol located at .agents/skills/ultimafy-graph/SKILL.md
-for code exploration, blast radius analysis, and citation verification.
-```
-
-### For Codex & Universal Agent CLIs
-Include the skill directory under `.agents/skills/ultimafy-graph` and reference `ultimafy-graph/SKILL.md` in your repository's root `AGENTS.md`.
-
----
-
-## Single-Command Install with Checksum Verification
-
-To download and verify the release archive before extracting:
-
-```bash
-mkdir -p .agents/skills
-curl -fsSL -o /tmp/ultimafy-graph.tar.gz https://github.com/sri123-afk/Ultimafy-graph/releases/download/v1.0/ultimafy-graph.tar.gz
-
-# Optional: verify SHA-256 checksum (run in /tmp, where the archive was saved)
-curl -fsSL https://github.com/sri123-afk/Ultimafy-graph/releases/download/v1.0/checksums.sha256 | (cd /tmp && shasum -a 256 --check --ignore-missing)
-
-tar -xzf /tmp/ultimafy-graph.tar.gz -C .agents/skills/
-rm /tmp/ultimafy-graph.tar.gz
-```
+Follow the [install instructions](https://github.com/sri123-afk/Ultimafy-graph#installation) in the repository README. They check the download against a pinned SHA-256, which can't be stored inside the archive itself.
 
 ---
 

@@ -85,60 +85,37 @@ The agent **asks before editing** (it never refuses to analyze) when a change to
 
 ## Installation
 
-### For Claude Code
-```bash
-# Global installation (recommended)
-mkdir -p ~/.claude/skills
-curl -fsSL https://github.com/sri123-afk/Ultimafy-graph/releases/download/v1.0/ultimafy-graph.tar.gz | tar -xz -C ~/.claude/skills/
+Pick your agent's skills folder from the table, then run the block below. It downloads release v1.0.1, checks it against the SHA-256 pinned in this README, and unpacks it only if the hash matches.
 
-# Or per-project installation
-mkdir -p .claude/skills
-curl -fsSL https://github.com/sri123-afk/Ultimafy-graph/releases/download/v1.0/ultimafy-graph.tar.gz | tar -xz -C .claude/skills/
+| Agent | Global folder | Per-project folder |
+|---|---|---|
+| Claude Code | `~/.claude/skills` | `.claude/skills` |
+| Google Antigravity | `~/.gemini/antigravity/skills` | `.agents/skills` |
+| OpenCode | `~/.opencode/skills` | – |
+| Codex and other agent CLIs | – | `.agents/skills` |
+
+```bash
+DEST=~/.claude/skills   # change to your agent's folder from the table
+SHA256=0a46c5b6b51e2edb1ae9b522f650b703ee89cd89a9cde1b492d8833115b89080
+TMP=$(mktemp -d)
+curl -fsSL -o "$TMP/ultimafy-graph.tar.gz" \
+  https://github.com/sri123-afk/Ultimafy-graph/releases/download/v1.0.1/ultimafy-graph.tar.gz
+echo "$SHA256  $TMP/ultimafy-graph.tar.gz" | shasum -a 256 -c - \
+  && mkdir -p "$DEST" && tar -xzf "$TMP/ultimafy-graph.tar.gz" -C "$DEST"
+rm -rf "$TMP"
 ```
 
-### For Google Antigravity
-```bash
-# Global installation
-mkdir -p ~/.gemini/antigravity/skills
-curl -fsSL https://github.com/sri123-afk/Ultimafy-graph/releases/download/v1.0/ultimafy-graph.tar.gz | tar -xz -C ~/.gemini/antigravity/skills/
-
-# Or per-project installation
-mkdir -p .agents/skills
-curl -fsSL https://github.com/sri123-afk/Ultimafy-graph/releases/download/v1.0/ultimafy-graph.tar.gz | tar -xz -C .agents/skills/
-```
-
-### For OpenCode
-```bash
-mkdir -p ~/.opencode/skills
-curl -fsSL https://github.com/sri123-afk/Ultimafy-graph/releases/download/v1.0/ultimafy-graph.tar.gz | tar -xz -C ~/.opencode/skills/
-```
+If the check prints `FAILED`, nothing was installed. Don't use that download. On Linux without `shasum`, use `sha256sum -c -` instead.
 
 ### For Cursor
-Add a reference to the skill in your project's `.cursor/rules/ultimafy-graph.mdc` or `.cursorrules`:
+Install into `.agents/skills` as above, then add a reference to the skill in your project's `.cursor/rules/ultimafy-graph.mdc` or `.cursorrules`:
 ```markdown
 Always follow the Ultimafy-Graph protocol located at .agents/skills/ultimafy-graph/SKILL.md
 for code exploration, blast radius analysis, and citation verification.
 ```
 
 ### For Codex & Universal Agent CLIs
-Include the skill directory under `.agents/skills/ultimafy-graph` and reference `ultimafy-graph/SKILL.md` in your repository's root `AGENTS.md`.
-
----
-
-## Single-Command Install with Checksum Verification
-
-To download and verify the release archive before extracting:
-
-```bash
-mkdir -p .agents/skills
-curl -fsSL -o /tmp/ultimafy-graph.tar.gz https://github.com/sri123-afk/Ultimafy-graph/releases/download/v1.0/ultimafy-graph.tar.gz
-
-# Optional: verify SHA-256 checksum (run in /tmp, where the archive was saved)
-curl -fsSL https://github.com/sri123-afk/Ultimafy-graph/releases/download/v1.0/checksums.sha256 | (cd /tmp && shasum -a 256 --check --ignore-missing)
-
-tar -xzf /tmp/ultimafy-graph.tar.gz -C .agents/skills/
-rm /tmp/ultimafy-graph.tar.gz
-```
+Install into `.agents/skills` as above and reference `ultimafy-graph/SKILL.md` in your repository's root `AGENTS.md`.
 
 ---
 

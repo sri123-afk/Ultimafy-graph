@@ -26,7 +26,7 @@ Output fields:
 
 | Engine | Install | First index |
 |---|---|---|
-| CodeGraph | `npm i -g @colbymchenry/codegraph` (or `curl -fsSL https://raw.githubusercontent.com/colbymchenry/codegraph/main/install.sh \| sh`) | `codegraph init` |
+| CodeGraph | `npm i -g @colbymchenry/codegraph` | `codegraph init` |
 | Graphify | `uv tool install graphifyy` (or `pipx install graphifyy`) | `graphify extract . --code-only` (no LLM) or `/graphify .` in Claude Code |
 
 `codegraph install -y -t auto` wires the MCP server into detected agents (Claude Code, Cursor, Codex, opencode, Gemini CLI, Antigravity, Copilot…). `--print-config <agent>` prints the snippet without writing anything. `graphify install --platform <p>` / `graphify claude install` set up graphify's skill/hook.
