@@ -425,5 +425,40 @@ class Incremental(unittest.TestCase):
             self.assertNotIn(".claude", out)
 
 
+class Safety(unittest.TestCase):
+    def test_symlink_outside_repo_is_never_read(self):
+        with tempfile.TemporaryDirectory() as outside, tempfile.TemporaryDirectory() as root:
+            write(outside, {"credentials.yml": "aws_secret_access_key: LEAKME_SECRET_VALUE\n",
+                            "notes.yml": "token: LEAKME_SECRET_VALUE\n"})
+            write(root, {"app.py": "def run():\n    return 1\n", "inside.py": "def ok():\n    return 2\n"})
+            os.symlink(os.path.join(outside, "notes.yml"), os.path.join(root, "config.yml"))
+            os.symlink(os.path.join(root, "inside.py"), os.path.join(root, "alias.py"))
+            git_init(root)
+            code, out = ug(root, "LEAKME_SECRET_VALUE")
+            self.assertEqual(code, 1)
+            self.assertIn("NOT FOUND", out)
+            _, out = ug(root, "ok")
+            self.assertIn("DEF inside.py", out)  # symlinks that stay inside the repo still work
+
+    def test_secret_files_are_not_indexed(self):
+        with tempfile.TemporaryDirectory() as root:
+            write(root, {".env": "API_TOKEN_VALUE_X=1\n", "config/credentials.json": '{"API_TOKEN_VALUE_X": 1}\n',
+                         "deploy/server.key.json": "{}\n", ".env.example": "API_TOKEN_VALUE_X=\n"})
+            git_init(root)
+            _, out = ug(root, "API_TOKEN_VALUE_X")
+            self.assertIn(".env.example", out)  # templates are fine
+            self.assertNotIn("credentials.json", out)
+            self.assertNotRegex(out, r"(^|\s)\.env:")
+
+    def test_symlinked_index_dir_is_refused(self):
+        with tempfile.TemporaryDirectory() as elsewhere, tempfile.TemporaryDirectory() as root:
+            write(root, {"a.py": "def a():\n    return 1\n"})
+            os.symlink(elsewhere, os.path.join(root, ".ultimafy"))
+            code, out = ug(root, "a")
+            self.assertNotEqual(code, 0)
+            self.assertIn("refusing", out)
+            self.assertEqual(os.listdir(elsewhere), [])
+
+
 if __name__ == "__main__":
     unittest.main()

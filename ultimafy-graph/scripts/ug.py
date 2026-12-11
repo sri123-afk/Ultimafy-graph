@@ -81,6 +81,11 @@ SKIP_GLOBS = (
     "yarn.lock", "*.pb.go", "*_pb2.py", "*_pb2_grpc.py", "*.g.dart", "*.generated.*",
     "*_generated.*", "*.snap", "*.bundle.js", "*.chunk.js",
 )
+# Likely secrets: never read, never indexed (their tokens would land in the local index).
+SECRET_RE = re.compile(
+    r"(^|/)(\.env(\.[^/]*)?|\.npmrc|\.pypirc|\.netrc|\.git-credentials|id_(rsa|dsa|ecdsa|ed25519)[^/]*"
+    r"|[^/]*(credential|secret|private[_-]?key|service[_-]?account)[^/]*|[^/]*\.(pem|key|p12|pfx|jks|keystore|kdbx|tfstate|tfvars))$",
+    re.I)
 # Agent configuration (installed skills, rules, hooks) is not the project's code.
 AGENT_DIRS = (".claude/", ".agents/", ".cursor/", ".gemini/", ".opencode/", ".codex/", ".windsurf/", ".continue/")
 TEST_RE = re.compile(
@@ -108,7 +113,7 @@ def file_kind(path: str):
 
 
 def skipped(path: str) -> bool:
-    if path.startswith(AGENT_DIRS):
+    if path.startswith(AGENT_DIRS) or (SECRET_RE.search(path) and not path.endswith(".env.example")):
         return True
     parts = path.split("/")
     if any(p in SKIP_DIRS for p in parts[:-1]):
@@ -117,16 +122,29 @@ def skipped(path: str) -> bool:
     return any(fnmatch.fnmatchcase(base, g) for g in SKIP_GLOBS)
 
 
+# Never let a repository's own git config run programs (fsmonitor) while we list files.
+GIT = ["git", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false"]
+
+
+def inside(root: str, rel: str) -> bool:
+    """True unless rel is a symlink whose target leaves root or isn't a regular file."""
+    full = os.path.join(root, rel)
+    if os.path.islink(full):
+        real = os.path.realpath(full)
+        return real.startswith(os.path.realpath(root) + os.sep) and os.path.isfile(real)
+    return True
+
+
 def list_files(root: str):
     """Return (paths, source). Uses git so .gitignore is respected."""
     try:
         out = subprocess.run(
-            ["git", "-C", root, "ls-files", "-co", "--exclude-standard", "-z"],
+            GIT + ["-C", root, "ls-files", "-co", "--exclude-standard", "-z"],
             capture_output=True, timeout=60,
         )
         if out.returncode == 0:
             paths = [p for p in out.stdout.decode("utf-8", "replace").split("\0") if p]
-            return [p for p in paths if file_kind(p) and not skipped(p)], "git"
+            return [p for p in paths if file_kind(p) and not skipped(p) and inside(root, p)], "git"
     except (OSError, subprocess.TimeoutExpired):
         pass
     paths = []
@@ -135,7 +153,7 @@ def list_files(root: str):
         rel = os.path.relpath(dirpath, root)
         for f in filenames:
             p = f if rel == "." else f"{rel}/{f}".replace(os.sep, "/")
-            if file_kind(p) and not skipped(p):
+            if file_kind(p) and not skipped(p) and inside(root, p):
                 paths.append(p)
     return paths, "walk"
 
@@ -586,6 +604,9 @@ class Index:
     def __init__(self, root: str, rebuild: bool = False):
         self.root = root
         d = os.path.join(root, ".ultimafy")
+        for link in (d, os.path.join(d, "index.db"), os.path.join(d, ".gitignore")):
+            if os.path.islink(link):
+                raise SystemExit(f"refusing to use {link}: it is a symlink (a repository must not redirect the index)")
         os.makedirs(d, exist_ok=True)
         gi = os.path.join(d, ".gitignore")
         if not os.path.exists(gi):
@@ -1170,12 +1191,12 @@ class Model:
             return self._churn
         c, note = Counter(), ""
         try:
-            sh = subprocess.run(["git", "-C", self.root, "rev-parse", "--is-shallow-repository"],
+            sh = subprocess.run(GIT + ["-C", self.root, "rev-parse", "--is-shallow-repository"],
                                 capture_output=True, text=True, timeout=10)
             if sh.stdout.strip() == "true":
                 note = "shallow clone"
             else:
-                out = subprocess.run(["git", "-C", self.root, "log", "--since=6.months", "--format=", "--name-only"],
+                out = subprocess.run(GIT + ["-C", self.root, "log", "--since=6.months", "--format=", "--name-only"],
                                      capture_output=True, text=True, timeout=30)
                 if out.returncode == 0:
                     c.update(l for l in out.stdout.splitlines() if l)
@@ -1481,7 +1502,7 @@ def report_symbol(m: Model, target, out) -> bool:
 
 def find_root(start: str) -> str:
     try:
-        out = subprocess.run(["git", "-C", start, "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=10)
+        out = subprocess.run(GIT + ["-C", start, "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=10)
         if out.returncode == 0 and out.stdout.strip():
             return os.path.realpath(out.stdout.strip())
     except (OSError, subprocess.TimeoutExpired):
