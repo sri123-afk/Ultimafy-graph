@@ -32,6 +32,37 @@ Comparing B with C and D isolates what the skill adds beyond the engines. Compar
   - A $3 cap per run.
 - **Citations:** every `path:line` in each answer is checked: the file must exist and the lines must be in range.
 
+## Results (2026-12-11, standalone skill)
+
+Agent model: Claude Sonnet 5.5. Grader: Claude Opus 5.5. 2 runs per question per setup, 12 runs per setup. A and B were re-run the same day, so all four setups share conditions.
+
+| Setup | Score | Tool calls | Input tokens | Cost/run | Time/run | Citations valid | Skill loaded |
+|---|---|---|---|---|---|---|---|
+| A plain agent | 85% | 4.2 | 101k | $0.064 | 13s | 95% (97/102) | – |
+| B engines only | 90% | 3.0 | 117k | $0.093 | 15s | 98% (125/128) | – |
+| E standalone skill (auto) | 95% | 2.8 | 102k | $0.065 | 11s | 100% (98/98) | 8/12 |
+| F standalone skill (invoked) | 96% | 2.4 | 91k | $0.066 | 11s | 100% (120/120) | 12/12 |
+
+| Question | A plain agent | B engines only | E standalone (auto) | F standalone (invoked) |
+|---|---|---|---|---|
+| 1 trace | 100% | 100% | 100% | 100% |
+| 2 callers + tests | 100% | 100% | 100% | 100% |
+| 3 safe to delete? | 75% | 75% | 100% | 100% |
+| 4 tests to run | 86% | 100% | 100% | 100% |
+| 5 error | 80% | 80% | 80% | 90% |
+| 6 riskiest files | 67% | 83% | 92% | 83% |
+
+**Findings**
+- **The standalone skill scored highest without the engines:** 95–96%, against 90% for CodeGraph + Graphify and 85% for the plain agent. That's at about the plain agent's cost ($0.065 vs $0.064 per run) and about 30% below the engines ($0.093). Invoked, it used the fewest input tokens (91k) and tool calls (2.4).
+- **The gain comes from two questions.** "Is it safe to delete?": A and B missed the `package.json` `./utils/*` wildcard export in all 4 of their runs (75%); E and F reported it in all 4 (100%). "Riskiest files": 67% (A) and 83% (B), against 92% (E) and 83% (F). The other four questions were tied or within one rubric item.
+- **It now loads by itself.** 8 of 12 runs, against 0 of 12 for v1.0.1. The 4 misses were the trace and error questions, where the agent went straight to search and reads.
+- **Every citation resolved** in E and F (218 of 218).
+- **Weak spots:** question 5 (all setups mostly forgot to state the fix), and question 6, where E/F twice ranked `src/utils/html.ts` (most transitive dependents) above `src/types.ts` (most direct importers).
+
+**Answer-key correction.** Question 6's rubric said `src/types.ts` and `src/context.ts` had ~59 and ~50 importers. A path resolver written separately from `ug.py` counts 49 and 39 non-test files in `src/`; the old numbers came from a text search that also matched same-named files elsewhere (`src/jsx/context.ts`, `src/client/types.ts`). The rubric was corrected and question 6 re-graded for every setup. Before the correction the overall scores were A 83%, B 90%, E 95%, F 96% (only A changed). The v1.0.1 results below were graded with the old counts.
+
+**Limits:** one repo, one model, two runs per question, short single questions. One rubric item moves a question's score by 12–25%, so the E/F lead over B rests mainly on questions 3 and 6. Agent spend for this round was $3.46, plus one grader call per run.
+
 ## Results (2026-12-10, skill v1.0.1)
 
 These results predate setups E and F. They measure v1.0.1, when the skill was a protocol wrapper around CodeGraph and Graphify; setups C and D now use the current standalone skill.

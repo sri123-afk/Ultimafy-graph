@@ -41,8 +41,8 @@
   "Fix: return a Response from the handler (e.g. `return c.text(...)`) and/or `await next()` in middleware"
  ]},
  "q6_risk": {"max": 6, "items": [
-  "Names src/types.ts as high-risk because many files depend on it (~59 source files import it)",
-  "Names src/context.ts as high-risk because many files depend on it (~50 source files import it)",
+  "Names src/types.ts as high-risk because many files depend on it (~49 non-test files in src/ import it directly)",
+  "Names src/context.ts as high-risk because many files depend on it (~39 non-test files in src/ import it directly)",
   "Names a core request-path file (src/hono-base.ts and/or src/compose.ts) or the router (src/router.ts / router implementations) with a sound reason",
   "Gives concrete evidence (counts of dependents/importers, callers, or test coverage), not just assertions",
   "Explains in plain language a non-technical manager can follow (impact on users/releases, not just jargon)",

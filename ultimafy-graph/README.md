@@ -54,7 +54,7 @@ RISK HIGH: public API (jsr.json:99 ./utils/url; package.json:276 ./utils/*); 33 
 
 ### Checked against the benchmark's answer key
 
-We ran `ug.py` on the structural facts in the [benchmark](https://github.com/sri123-afk/Ultimafy-graph/tree/main/benchmark) rubrics. These are facts checked against the Hono source. This was our own check, not the blind-graded agent benchmark, which has not been re-run for this version yet.
+We ran `ug.py` on the structural facts in the [benchmark](https://github.com/sri123-afk/Ultimafy-graph/tree/main/benchmark) rubrics. These are facts checked against the Hono source. This was a direct check of the tool's output; the blind-graded agent results are in [Benchmark](#benchmark) below.
 
 | Question | Facts `ug.py` returned |
 |---|---|
@@ -130,9 +130,18 @@ It parses with patterns rather than a compiler, so it is static and approximate.
 
 ## Benchmark
 
-The [benchmark](https://github.com/sri123-afk/Ultimafy-graph/tree/main/benchmark) asks six code questions about Hono and grades every answer blind against facts checked in the source. The published results (2026-12-10) are for **v1.0.1, when this skill was a wrapper around CodeGraph and Graphify**. The indexes raised accuracy from 82% to 91%. The wrapper added no accuracy and cost about 35% more per question, mostly from loading its long instructions.
+The [benchmark](https://github.com/sri123-afk/Ultimafy-graph/tree/main/benchmark) asks six code questions about Hono and grades every answer blind against facts checked in the source. The first results (2026-12-10) were for **v1.0.1, when this skill was a wrapper around CodeGraph and Graphify**: the indexes raised accuracy from 82% to 91%, and the wrapper added no accuracy for about 35% more cost per question, mostly from loading its long instructions. That result is why the skill now ships its own index.
 
-This version answers to that result: it ships its own index and the instructions are about half as long. The harness now has two setups for it, E (skill left to load itself) and F (invoked), with no CodeGraph or Graphify, so it can be compared directly with the plain agent and with the engines. It hasn't been through the blind benchmark yet, so we're not claiming an improvement until it has. Don't trust any number you haven't reproduced, including ours.
+The standalone version was run on 2026-12-11 in two new setups, with no CodeGraph or Graphify, alongside fresh runs of the plain agent and the engines:
+
+| Setup | Score | Cost/run | Tool calls | Citations valid |
+|---|---|---|---|---|
+| Plain agent | 85% | $0.064 | 4.2 | 95% |
+| CodeGraph + Graphify | 90% | $0.093 | 3.0 | 98% |
+| **This skill, left to load itself** | **95%** | $0.065 | 2.8 | 100% |
+| **This skill, invoked** | **96%** | $0.066 | 2.4 | 100% |
+
+Most of the gain is on "is it safe to delete?" (the others missed the `package.json` wildcard export every time; the skill never did) and "riskiest files". The skill now loads by itself in 8 of 12 runs, up from 0 of 12. It's one repo, one model and 12 runs per setup, so treat it as a promising early result, not proof. Details and limits are in the benchmark README. Don't trust any number you haven't reproduced, including ours.
 
 ---
 
