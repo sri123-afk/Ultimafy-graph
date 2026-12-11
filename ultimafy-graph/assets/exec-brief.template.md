@@ -55,6 +55,6 @@ Phase 1: Stabilization (Weeks 1-2) ──> Phase 2: Decoupling (Weeks 3-4) ─�
 
 ## 5. Audit & Compliance Sign-Off
 * **Analysis Methodology:** Deterministic Static AST Indexing + Network Community Detection.
-* **Data Handling (state facts only):** [e.g. "Code analysed locally (CodeGraph/Graphify AST); no source sent externally." OR "Docs X, Y were sent to <LLM backend> for extraction."] No compliance-certification claims.
+* **Data Handling (state facts only):** [e.g. "Code analysed locally by the built-in index; no source sent externally."] No compliance-certification claims.
 * **Confidence Rating:** [HIGH / MEDIUM / LOW]: HIGH only if key findings are `EXTRACTED` and citations passed `verify_citations.py`.
 * **Key Assumptions:** [unverified items that would change the recommendation]

@@ -36,6 +36,7 @@ wheels/
 
 # Agent Runtime & Graph Analysis Outputs
 .ultima/
+.ultimafy/
 topology-out/
 graphify-out/
 *.log

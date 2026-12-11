@@ -24,7 +24,7 @@
 
 ---
 
-*Likelihood basis: churn, fix-commit count, test coverage (WF15). Impact basis: affected user journeys, prod callers. State both per row.*
+*Likelihood basis: churn, fix-commit count, test coverage (workflows.md W9). Impact basis: affected user journeys, prod callers. State both per row.*
 
 ## Detailed Risk Fact Sheets
 

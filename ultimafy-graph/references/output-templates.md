@@ -1,6 +1,6 @@
 # Output Templates
 
-Load when producing a structured deliverable. Size the output to the question (SKILL §7): a lookup never needs a template. Drop any section with nothing real to put in it. Never pad with placeholders.
+Load when producing a structured deliverable. Size the output to the question (SKILL.md "Pick a lane"): a lookup never needs a template. Drop any section with nothing real to put in it. Never pad with placeholders.
 
 ---
 
@@ -24,17 +24,13 @@ Weakest hop: 2→3 (falsified if a proxy rewrites `/api/orders`).
 
 ## T3 Impact
 ```markdown
-**Changing `[X]` (`path:L`): [LOW|MODERATE|HIGH|CRITICAL]** (basis: [N] prod callers, [K] packages, [hub? y/n])
+**Changing `[X]` (`path:L`): RISK [LOW|MEDIUM|HIGH]** ([reasons from ug.py: public API, hub, N dependents, K areas])
 
-| Depth | Prod callers | Test callers | Packages |
-|---|---|---|---|
-| 1 | n | n | … |
-| 2 | n | n | … |
-
-Notable callers: `[C1]` (`f:L`), `[C2]` (`f:L`)
-Non-AST refs (rg): [strings/configs or "none"]
-Tests: [affected list] · Full regression: [yes/no + rule]
-Risk: [user journey affected] · Reversal: [two-way/one-way]
+Callers ([N] prod): `[C1]` (`f:L`), `[C2]` (`f:L`)
+Strings / config mentions: [list or "none"]
+Public: [manifest:line key, or "not found"]
+Tests: run first [list] · also [list] · full suite: [yes/no + rule]
+Risk to users: [journey affected] · Reversal: [two-way/one-way]
 ```
 
 ## T4 Selective tests
@@ -80,11 +76,11 @@ Door type: two-way/one-way · Flag: [name/none] · Decision record: [link/inline
 
 ## T8 Dead-code audit
 ```markdown
-| Symbol | File:L | Index callers | rg hits (non-def) | Dynamic risk | Verdict |
-|---|---|---|---|---|---|
-| | | 0 | 0 | none | Delete (EXTRACTED) |
-| | | 0 | 2 (config) | yes | Keep / deprecate (AMBIGUOUS) |
-Public exports excluded unless consumers checked.
+| Symbol | File:L | Callers | Strings / config mentions | Public | Dynamic risk | Verdict |
+|---|---|---|---|---|---|---|
+| | | 0 | none | no | none | Delete (EXTRACTED) |
+| | | 0 | 2 (config) | no | yes | Keep / deprecate (AMBIGUOUS) |
+| | | 0 | none | package.json:12 | - | Breaking change: deprecate first |
 ```
 
 ## T9 Docs drift ledger
@@ -97,8 +93,8 @@ Summary: [X match / Y drift / Z missing / W undocumented]
 
 ## T10 Cost report
 ```markdown
-Tasks [N] · Rungs: L0 a, L1 b, L2 c, L3 d, L4 e, L5 f · Range reads [n] · Files avoided [n] · LLM calls [n]
-Tokens: [in/out] ([measured|~est]) · Escalations: [rung: reason]
+Tasks [N] · ug.py calls [n] · Range reads [n] · Whole-file reads [n] · Files avoided [n]
+Tokens: [in/out] ([measured|~est])
 ```
 
 ## T11 Client proposal / estimate
@@ -116,4 +112,4 @@ Out of scope: […]
 
 ## Cost footer (optional, one line)
 Use on multi-step investigations or when asked:
-`Rungs L1→L3 · 1 range read · ~9 files avoided · 0 LLM calls · tokens ~est`
+`2 ug.py calls · 1 range read · ~9 files avoided · tokens ~est`

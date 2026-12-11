@@ -12,15 +12,17 @@ SKILL_NAME="$(basename "$SKILL_PATH")"
 REPO_ROOT="$(dirname "$SKILL_PATH")"
 OUTPUT_DIR="$REPO_ROOT/dist"
 EXCLUDES=(--exclude='.DS_Store' --exclude='._*' --exclude='__MACOSX' --exclude='__pycache__' --exclude='*.pyc' \
-          --exclude='.ultima' --exclude='.codegraph' --exclude='graphify-out')
+          --exclude='.ultima' --exclude='.ultimafy' --exclude='.codegraph' --exclude='graphify-out')
 
 echo "Building ${SKILL_NAME} bundles from ${SKILL_PATH}..."
 mkdir -p "$OUTPUT_DIR"
 rm -f "$OUTPUT_DIR/${SKILL_NAME}".{tar.gz,zip,skill} "$OUTPUT_DIR/checksums.sha256"
 
-# Quick self-test before shipping
+# Quick self-test before shipping: verifier canary, ug.py test suite, and ug.py on the skill itself
 python3 "$SKILL_PATH/scripts/verify_citations.py" --canary >/dev/null
-bash -n "$SKILL_PATH/scripts/detect_tools.sh" "$SKILL_PATH/scripts/update.sh"
+python3 -m unittest discover -s "$REPO_ROOT/tests" -q
+python3 "$SKILL_PATH/scripts/ug.py" --root "$SKILL_PATH" >/dev/null
+rm -rf "$SKILL_PATH/.ultimafy"
 
 # Store a neutral owner (root, uid 0) instead of the local account name, so the
 # archive does not reveal who built it. Extracting as a normal user ignores it.
@@ -36,7 +38,7 @@ tar -czf "$OUTPUT_DIR/${SKILL_NAME}.tar.gz" "${OWNER_FLAGS[@]}" "${EXCLUDES[@]}"
 # zip / .skill also contain the top-level folder, matching the tarball layout.
 # -X leaves out Unix uid/gid and other extra attributes.
 (cd "$REPO_ROOT" && zip -r -q -X "$OUTPUT_DIR/${SKILL_NAME}.zip" "$SKILL_NAME" \
-    -x '*.DS_Store' '*/._*' '._*' '*__MACOSX*' '*__pycache__*' '*.pyc' '*/.ultima/*' '*/.codegraph/*' '*/graphify-out/*')
+    -x '*.DS_Store' '*/._*' '._*' '*__MACOSX*' '*__pycache__*' '*.pyc' '*/.ultima/*' '*/.ultimafy/*' '*/.codegraph/*' '*/graphify-out/*')
 cp "$OUTPUT_DIR/${SKILL_NAME}.zip" "$OUTPUT_DIR/${SKILL_NAME}.skill"
 
 # Fail the build if any OS junk or a real owner name slipped in. Python is used because macOS `tar -t`

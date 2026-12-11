@@ -1,138 +1,101 @@
 # Workflows
 
-Load when executing a multi-step task. `T#` = template in [output-templates.md](output-templates.md). Commands assume CodeGraph/Graphify; in Degraded Mode use the equivalents in [tool-detection-and-fallbacks.md](tool-detection-and-fallbacks.md) §4.
+Load for multi-step tasks. `UG` = `python3 <skill>/scripts/ug.py`. `T#` = template in [output-templates.md](output-templates.md). Batch every target into one `UG` call.
 
 ---
 
-## WF0 Update indexes ("ultimafy-graph update")
-**Cues:** "update the graph", "refresh index", "I pulled", "switched branch", detect `fresh:false`.
-1. `bash scripts/update.sh --check` (dry run). Exit 0 → nothing to do; stop.
-2. `bash scripts/update.sh` → refreshes only stale engines. Report the one-line JSON result.
-3. `graphify_semantic: "pending"` → tell the user the docs changed and that re-extraction costs LLM tokens. Run `/graphify --update` only on consent.
-4. Failure → read the last ~20 lines of `.ultima/update.log`; common fixes: `codegraph unlock`, `--force` after large deletions.
+## W1 Onboarding ("map this repo", "give me a tour")
+1. `UG` with no arguments: areas, public entry points, hubs, churn.
+2. Find how the program starts: manifests (`package.json` scripts/bin, `pyproject` scripts, `main.go`, `Dockerfile` CMD, route registries). Run `UG` on the 3–5 entry points and core models in one call.
+3. List data stores and external services from config and `.env.example` files.
 
-## WF1 Onboarding
-**Cues:** "onboard me", "map this repo", "tour".
-1. If `graphify-out/GRAPH_REPORT.md` exists, read its summary, god nodes, and communities (L2). Otherwise, skip building unless the repo is large and the user wants a lasting map.
-2. Find entry points: `codegraph files` + manifests (`package.json` scripts/bin, `main.go`, `manage.py`, `Dockerfile` CMD, route registries).
-3. `codegraph_explore` on the 3–5 entry points/core models in **one** call.
-4. List external dependencies (DBs, queues, third-party APIs) from config/env-example files.
-**Output:** T6. **Stop:** entry points, core models, data stores, externals, and "where to start" for a first change.
-**Failure:** huge monorepo → scope to the package the user works in (`-p`).
+**Output:** T6. **Stop when:** entry points, core modules, data stores, externals and "where to start" are covered.
 
-## WF2 Call-flow trace
-1. Name the source (route/UI event/CLI) and sink (DB write/external call).
-2. `codegraph_explore "<source> <sink> <suspected middle>"`.
-3. Missing hop → likely a queue/event bus/DI. Search the topic/event name with `rg` and explore the consumer.
-4. L3 only for conditional branches not shown.
-**Output:** T2. **Stop:** unbroken cited path, or the exact gap named.
+## W2 Call-flow trace ("how does a request reach X")
+1. Name the source (route, UI event, CLI) and the sink (DB write, external call).
+2. `UG <entry> <suspected middle> <sink>`. Read each `DEF` range, and follow the callees you see in the code.
+3. Missing hop → probably a queue, event bus or DI. Search the topic or event string, read the consumer, and tag the hop INFERRED.
 
-## WF3 Impact analysis
-1. `codegraph node X` (confirm the definition; `-f` if overloaded).
-2. `codegraph impact X -d 2 --json` → split **prod vs test** callers; count packages/communities.
-3. `rg -n -w X` for string/config/serializer references the AST misses.
-4. `codegraph affected <file of X> -q` → tests.
-5. Apply SKILL §5 thresholds → rating + full-regression verdict.
+**Output:** T2. **Stop when:** the path is unbroken and cited, or the exact gap is named.
+
+## W3 Impact before a change ("what breaks if I change X")
+1. `UG X` (or `UG path/to/file`). Qualify overloaded names: `UG Class.method`.
+2. Report prod callers with their enclosing functions, `STRINGS`/`MENTIONS` hits (string-based references the import graph misses), `PUBLIC`, and `RISK`.
+3. Tests: `TESTS run first`, then `TESTS also`. HIGH plus "4+ hops" means recommend the full suite.
+
 **Output:** T3.
 
-## WF4 Refactor plan
-1. WF3 on the zone's public surface. Collect all inbound edges crossing the boundary.
-2. Cycles: `codegraph cycles` (if available). A cycle becomes Step 0: extract shared types to a leaf.
-3. Design the seam (adapter/facade/interface) so external callers change once.
-4. Sequence leaf-first, each step building green and independently revertible. Name the tests per step.
-5. Rollback per step; feature-flag anything user-visible.
-**Output:** T7 + decision record (logic-protocol §10).
+## W4 Refactor plan
+1. W3 on every public symbol of the zone. Collect the callers outside the zone.
+2. Import cycles: run `UG` on the zone's files. A file in the zone that appears among its own dependents is in a cycle, and breaking it is Step 0.
+3. Design one seam (adapter, facade, interface) so outside callers change once. Sequence the steps leaf-first, each one green and revertible.
 
-## WF5 Dead-code sweep
-1. Candidate list: `codegraph node -f <file> --symbols-only` for target files, then `codegraph callers <sym> -l 1 --json` per exported symbol (batch in one shell loop).
-2. For each 0-caller symbol, run the negative-claim protocol (logic-protocol §4): `rg -w`, configs, dynamic-use, public exports.
-3. Tag: `EXTRACTED (no refs)` = safe, `AMBIGUOUS` = keep or deprecate first.
-4. Deletion is T2 if the symbol is a public API. Otherwise propose one PR per module.
+**Output:** T7, plus a decision record ([logic-protocol.md](logic-protocol.md) §10).
+
+## W5 Dead-code sweep ("is X unused", "what can we delete")
+1. `UG <file>` lists its exported definitions (`DEFINES`). Pass them all in one `UG` call.
+2. Per symbol, apply both witnesses (SKILL rule 1): `USAGE no references` + `PUBLIC not found`, then the dynamic-wiring check by reading near the definition.
+3. Verdicts: delete (both witnesses clean) · keep/deprecate (`STRINGS`, `MENTIONS`, dynamic hint: AMBIGUOUS) · breaking change (`PUBLIC`).
+4. Deleting files is a T2 action: propose the change, don't do it unasked.
+
 **Output:** T8.
 
-## WF6 Selective tests
-1. `{ git diff --name-only origin/main...HEAD; git ls-files -o --exclude-standard; } | codegraph affected --stdin -q`
-2. Group by runner (Vitest/Jest/Pytest/Go test).
-3. Changed routes/pages/components → map URL paths to E2E specs (`rg -l "<path>" e2e/ tests/`).
-4. Full-regression verdict per SKILL §5. Note 0-test changes as a coverage gap.
-**Output:** T4 + a ready-to-run command (`npx vitest run <files>`, `pytest <files>`).
+## W6 Tests for a change ("which tests should I run")
+1. `UG $(git diff --name-only <base>...HEAD) $(git ls-files -o --exclude-standard)`.
+2. Use the `== combined` block: `TESTS run first` + `TESTS also`, grouped by runner, as one runnable command (`npx vitest run …`, `pytest …`, `go test ./pkg/...`).
+3. Changed routes or pages: also search the E2E specs for the URL path.
+4. Changed source with `TESTS run first: none found` is a coverage gap. Say so.
 
-## WF7 PR triage
-1. Files: `git diff --name-only <base>...<head> -- . ':!*.lock' ':!package-lock.json' ':!*.pb.*' ':!dist/**'`.
-2. Changed symbols: for each file, `git diff -U0` hunks ↔ `codegraph node -f <file> --symbols-only` line ranges.
-3. Per symbol: callers count (prod/test), god-node match (`graphify god-nodes --json` if a graph exists), communities crossed.
-4. Signals: public signature changed, schema/migration, auth/payment/PII path, new cross-package import, deleted tests.
-5. Tests: WF6.
-**Output:** `assets/pr-triage.template.md`. Reviewer focus = ≤ 5 hunks with reasons.
+**Output:** T4.
 
-## WF8 Docs-vs-code drift
-1. Scope: the docs the user named, else `README*` + `docs/**/*.md` (preflight if > 50 files).
-2. Extract checkable claims: CLI flags, env vars, endpoints, function signatures, config keys, version numbers, install commands. Read the docs at L3. No L5 is needed for Markdown.
-3. Verify each claim: `codegraph query`/`explore` for symbols and routes; `rg` for flags/env vars; manifests for versions.
-4. Classify: `match` / `drift (signature)` / `missing in code` / `undocumented in docs`.
-**Output:** T9. PDFs/images/media need L5 consent.
+## W7 PR triage
+1. Files: `git diff --name-only <base>...<head>`, without lockfiles and generated files. Run `UG` on all of them in one call.
+2. Changed symbols: map `git diff -U0` hunks to `DEFINES` lines, then `UG` the changed public ones.
+3. Flag: `PUBLIC` changed, hub touched, `RISK HIGH`, schema/migration, auth/payment/PII path, deleted tests, new imports across areas.
+4. Tests: W6.
 
-## WF9 Architecture audit
-1. `graphify god-nodes --top 15 --json` → drop noise (strategic-playbook §6) → top 5–10.
-2. Surprising connections + low-cohesion communities from `GRAPH_REPORT.md`.
-3. `codegraph cycles` (if available; else manual import scan).
-4. Combine with churn (WF15). Risk = centrality × churn, not centrality alone.
-5. `codegraph impact` on the top 3 to quantify.
-6. Backlog ranked by risk × effort (business-lens §4 ranges).
-**Output:** T5 (+ `assets/risk-register.template.md`).
+**Output:** `assets/pr-triage.template.md`. Reviewer focus: at most 5 hunks, each with a reason.
 
-## WF10 Cost report
-`python3 scripts/cost_ledger.py verify && python3 scripts/cost_ledger.py report`. If there is no ledger, summarize this session's rungs and calls from context, marked `~est`. For an engine-level benchmark: `graphify benchmark`. **Output:** T10.
+## W8 Docs vs code drift
+1. Scope: the docs the user named, else `README*` and `docs/**/*.md`.
+2. Pull out checkable claims: CLI flags, env vars, endpoints, function signatures, config keys, versions, install commands.
+3. Verify each one: `UG <name>` for symbols, search for flags and env vars, manifests for versions.
+4. Classify each claim: match / drift / missing in code / undocumented.
 
-## WF11 Exec brief
-Prereq: WF3 or WF9 done. Fill `assets/exec-brief.template.md`: one-line bottom line, ≤ 3 risks in user-journey terms, recommendation, cost of inaction (ranges in eng-days; $ only from user-provided rates/revenue). Replace class names with what they do for users. Run the verifier on the appendix citations.
+**Output:** T9.
 
-## WF12 Client proposal / estimate
-1. Map scope to symbols/files (WF13 step 1–2).
-2. Impact + test counts (WF3/WF6).
-3. Range per business-lens §4, with the basis stated.
-4. Assumptions + the spike that would narrow each.
-5. Third-party/unindexed systems → explicit assumption + paid spike.
-**Output:** T11.
+## W9 Architecture audit and hotspots ("riskiest files", "what are we afraid to touch")
+1. `UG`: the `HUBS` (importers / dependents / tests / commits) and `CHURN` lines.
+2. Hotspot = high importers ∩ high churn. Centrality alone is not risk.
+3. Ownership for the top 5: `git shortlog -sn --since=12.months -- <file>`. One author with over 70% of commits is key-person risk (INFERRED).
+4. Shallow clone → churn is unavailable. Say so instead of guessing.
+5. `UG` the top 3 for exact dependents, public exposure and test coverage.
 
-## WF13 Feature implementation context (most common coding task)
-**Cues:** "add X", "implement Y", "change behavior of Z".
-1. `codegraph_explore "<feature nouns> <nearest existing similar feature>"`. Find the pattern to copy, not just the place to edit.
-2. Identify the conventions in returned code: error handling, validation, DI, logging, test style.
-3. Check the blast radius of each symbol you'll modify (`callers`). New symbols have none.
-4. Edit from the returned verbatim source (no extra Read needed).
-5. `codegraph affected <changed files> -q` → run those tests (T1 gate).
-**Stop:** change made + tests run (or listed with the reason they weren't run).
+**Output:** T5, plus `assets/risk-register.template.md` when asked.
 
-## WF14 Bug root-cause
-**Cues:** stack trace, error message, "why does X return Y".
-1. Exact error string → `rg -n -F "<message>"`. Top stack frame → read `file:L±15`.
-2. `codegraph_explore "<throwing fn> <caller from trace> <data source>"`.
-3. Walk upstream with `codegraph callers` until the bad value's origin. Form one hypothesis, state its falsifier, and check it.
-4. Recent change? `git log -L <start>,<end>:<file> -n 3` or `git log -S "<symbol>" -n 5 --oneline`.
-5. Fix + regression test. Run `affected`.
-**Output:** cause (cited), fix, test, and related call sites with the same bug pattern (`rg` for the pattern).
+## W10 Bug root-cause (stack trace, error text)
+1. Search the exact message (`grep -rnF "<message>"`). Read the top stack frame ±15 lines.
+2. `UG <throwing function> <caller from trace>`. Walk the callers upward until you reach the bad value's origin.
+3. Form one hypothesis, state what would falsify it, and check it.
+4. Recent change: `git log -L <start>,<end>:<file> -n 3`.
+5. Fix, add a regression test, and run `TESTS run first` for the changed file.
 
-## WF15 Hotspots & ownership (churn × centrality)
-Evidence for "fragile" and key-person-risk claims.
-1. Churn: `git log --since=12.months --name-only --format= | grep -v '^$' | sort | uniq -c | sort -nr | head -30`.
-2. Centrality: `graphify god-nodes --json` or caller counts from `codegraph callers`.
-3. Hotspot = high churn ∩ high centrality.
-4. Ownership: `git shortlog -sn --since=12.months -- <file>`. If one author has > 70% of commits, that's key-person risk (`INFERRED`).
-5. Bug density (optional): `git log --since=12.months --oneline -i --grep='fix\|bug' -- <file> | wc -l`.
-**Output:** ranked table (file, churn, callers, top-author %, fixes) feeding T5 / the risk register.
+**Output:** cause (cited), fix, test, and other call sites with the same pattern.
 
-## WF16 Dependency upgrade impact
-1. Usage sites: `rg -l -w "<pkg>"` over source (imports/requires), excluding lockfiles.
-2. List the breaking API changes (changelog/migration guide; ask the user or fetch with permission).
-3. Per breaking API: `rg -n "<api>"` count + `codegraph callers` on local wrappers.
-4. Effort = sites × change complexity. Note transitive peers (`npm ls <pkg>`, `pip show`).
-**Output:** table (API, sites, wrapped?, effort range) + test plan via WF6.
+## W11 Dependency upgrade impact
+1. Usage sites: `UG <wrapper symbols>` if the code wraps the library, else search the import strings.
+2. List the breaking changes from the changelog (ask before fetching anything over the network).
+3. Per breaking API: number of call sites and whether a local wrapper absorbs it.
 
-## WF17 Security / data-flow trace
-**Cues:** "where does PII go", "is every route authz-checked", "can user input reach SQL".
-1. Sources (request handlers, form inputs, webhooks) and sinks (DB, logs, outbound HTTP, file writes) via `codegraph_explore`.
-2. For authz: list routes (`codegraph query` for route handlers or framework route files), then check each for guard/middleware on its path.
-3. Report unguarded or unsanitized paths as findings with `INFERRED`/`AMBIGUOUS` tags. Static analysis can't prove runtime middleware ordering, so say so.
-4. Hand off deep audits to a dedicated security skill if one is available.
-**Output:** finding list (path, source→sink, guard present?, tag).
+**Output:** table (API, sites, wrapped?, effort range) and a test plan via W6.
+
+## W12 Security / data-flow trace
+1. Sources (handlers, webhooks, form input) and sinks (DB, logs, outbound HTTP, files): `UG` both and follow the callers between them.
+2. Authz: list the route registrations, and check each path for its guard or middleware.
+3. Report unguarded or unsanitized paths as INFERRED or AMBIGUOUS. Static analysis can't prove middleware order at runtime, so say so.
+
+## W13 Exec brief / client estimate
+1. Do W3 or W9 first.
+2. Fill `assets/exec-brief.template.md` or T11 using [business-lens.md](business-lens.md): bottom line, at most 3 risks in user-journey terms, effort ranges with their basis, and the spike that would narrow each range.
+3. Money only from rates the user gives.
+4. Run `verify_citations.py --input-file` on the result before handing it over.

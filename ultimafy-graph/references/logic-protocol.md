@@ -41,20 +41,20 @@ In audits, briefs, and estimates, keep three buckets visible:
 ## 4. Negative claims (absence of evidence)
 
 "Unused", "dead", "nothing calls X", "feature doesn't exist" are the most common hallucination class. Require:
-1. Index: `codegraph callers X` → 0 (or `graphify affected "X"` → none).
-2. Lexical: `rg -n -w "X"` across the repo **including** configs (`*.yml`, `*.json`, `*.xml`), templates, SQL, docs, and string literals.
-3. Dynamic-use scan: reflection/string dispatch near the name's tail (`getattr`, `send(:`, `[name]()`, `Class.forName`, DI registration, route tables, cron/job configs, public package exports).
-4. Vocabulary expansion if the question used prose ("auth" → `login|session|token|guard|policy`).
+1. Index and text scan: `ug.py X` prints `USAGE no references`. That one line already covers callers, other code references, imports, quoted strings, and mentions in configs, templates, SQL and docs across every indexed file. Its scope note says what was not scanned (files over 1 MB, generated and git-ignored files).
+2. Public surface: `PUBLIC not found`. A published export (package.json/jsr.json `exports`, a barrel re-export, `pyproject` package or script, exported Go identifier) is never "dead" without checking downstream consumers.
+3. Dynamic-use scan, by reading near the definition: reflection and string dispatch (`getattr`, `send(:`, `obj[name]()`, `Class.forName`), DI registration, route tables, cron/job configs, plugin manifests.
+4. Vocabulary expansion if the question used prose ("auth" → `login session token guard policy`, all in one `ug.py` call).
 
-All clean → `EXTRACTED (no references)`. Any dynamic hint → `AMBIGUOUS`. A public library export is never "dead" without checking downstream consumers.
+All clean → `EXTRACTED (no references)`. Any `STRINGS`/`MENTIONS` hit or dynamic hint → `AMBIGUOUS`.
 
 ---
 
 ## 5. Freshness gate
 
 Before trusting line numbers on an actively edited project:
-- detect `fresh:false`, the user mentions a pull/rebase/branch switch, or you edited files this session → `bash scripts/update.sh` once (or rely on the MCP watcher for CodeGraph).
-- Can't sync → name the possibly-shifted files and read their ranges live.
+- `ug.py` re-parses changed files on every run, so its line numbers match the disk at the moment it ran.
+- If you edited files after the last `ug.py` call, re-run it (or read the ranges live) before citing lines in those files.
 
 ---
 

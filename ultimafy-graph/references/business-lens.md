@@ -2,7 +2,7 @@
 
 Load when the audience is non-technical or a decision-maker, or for estimates, briefs, risk registers, and client proposals.
 
-**Golden rule:** business claims inherit the confidence of their technical evidence. A god node is a *fact*. "Only one engineer dares touch it" is a *claim* that needs `git shortlog` evidence (WF15) or must be labeled an assumption.
+**Golden rule:** business claims inherit the confidence of their technical evidence. A god node is a *fact*. "Only one engineer dares touch it" is a *claim* that needs `git shortlog` evidence ([workflows.md](workflows.md) W9) or must be labeled an assumption.
 
 ---
 
@@ -10,16 +10,16 @@ Load when the audience is non-technical or a decision-maker, or for estimates, b
 
 | Finding | Evidence required | Business meaning | Typical action |
 |---|---|---|---|
-| God node | Degree rank (SKILL §5), noise-filtered | Single point of failure; changes there carry outsized regression risk | Contract tests around it; split by domain over time |
-| Hotspot (churn × centrality) | WF15 table | Where defects and delivery slowdowns concentrate | Prioritize refactor/test investment here first |
+| Hub ("god node") | `ug.py` HUBS / `RISK HIGH: hub`, generated and vendored code excluded | Single point of failure; changes there carry outsized regression risk | Contract tests around it; split by domain over time |
+| Hotspot (churn × centrality) | W9 table (importers × commits) | Where defects and delivery slowdowns concentrate | Prioritize refactor/test investment here first |
 | Key-person risk | `git shortlog` > 70% one author | Delivery stalls if that person is unavailable | Pairing, docs, review rotation |
 | Surprising connection | Cross-community edge, tagged | Hidden coupling: "unrelated" releases break things | Explicit interface or event boundary |
 | High blast radius | Prod-caller count, communities | Larger QA scope, slower releases | Feature flag; targeted regression suite |
 | Dead code | Two-witness evidence | Maintenance drag, unpatched attack surface | Staged removal |
 | Docs drift | Drift ledger | Onboarding drag, support load, integration errors | Generate docs from code; drift check in CI |
-| Cycles | `codegraph cycles` (if detect reports `features.cycles`) | Can't split or extract modules; slower builds | Extract shared leaf module |
-| Test gap | `affected` = 0 for changed source | Defects reach users undetected | Add tests before changing |
-| Unguarded route / PII flow | WF17 finding | Security / regulatory exposure | Fix before release; involve security |
+| Cycles | A file appears among its own `ug.py` dependents | Can't split or extract modules; slower builds | Extract shared leaf module |
+| Test gap | `TESTS run first: none found` for changed source | Defects reach users undetected | Add tests before changing |
+| Unguarded route / PII flow | W12 finding | Security / regulatory exposure | Fix before release; involve security |
 
 ---
 
@@ -43,7 +43,7 @@ Load when the audience is non-technical or a decision-maker, or for estimates, b
 | CTO / eng leadership | Hotspots, regression surface, velocity drag, sequencing | Unbacked $ |
 | PM | Which user journeys are at risk, timeline ranges, scope trade-offs | Class names |
 | QA lead | Test scope, full-regression verdict, coverage gaps | Architecture theory |
-| Finance / procurement | Effort ranges × user-supplied rates; tool cost (local = no API spend; L5 = token spend) | Unsupported % savings |
+| Finance / procurement | Effort ranges × user-supplied rates; tool cost (the index is local: no API spend) | Unsupported % savings |
 | Client / non-technical exec | Plain-language risk, milestones, assumptions, what narrows uncertainty | Jargon without a one-line definition |
 
 ---
@@ -61,11 +61,10 @@ Load when the audience is non-technical or a decision-maker, or for estimates, b
 
 ---
 
-## 5. Lean vs full setup advice
+## 5. Tooling advice
 
 | Situation | Recommend |
 |---|---|
-| < ~30 files | No index; direct search |
-| Single service, pain = slow agent exploration | CodeGraph only |
-| Polyglot monorepo, onboarding pain, heavy docs/RFCs | CodeGraph + Graphify |
-| Air-gapped / no external LLM allowed | CodeGraph + `graphify --code-only` or local `--backend ollama` |
+| Under ~30 files | No index needed; read directly |
+| Anything larger | `ug.py` (built in, zero install, local) |
+| Need semantic links across PDFs, papers or media | A dedicated knowledge-graph tool; tell the user that extraction sends content to an LLM |

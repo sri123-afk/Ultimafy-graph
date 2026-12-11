@@ -1,85 +1,86 @@
 # Ultimafy-Graph
 
-**Helps AI coding agents understand your codebase faster and cheaper, with answers you can check.**
+**A code index and a set of safety rules for AI coding agents. Nothing to install.**
 
-Ultimafy-Graph is an open-source skill for AI coding agents (Claude Code, Google Antigravity, Cursor, OpenCode, Codex). It teaches the agent to look things up in a code index instead of reading file after file, to back every claim with a file and line number you can check, and to explain technical risk in terms a manager can act on.
+Ultimafy-Graph is an open-source skill for AI coding agents (Claude Code, Google Antigravity, Cursor, OpenCode, Codex). It ships its own code index, `scripts/ug.py`: one Python file, standard library only. One command tells the agent where something is defined and who calls it. It also lists the tests to run, shows whether the code is public API, and rates how risky a change is. Every answer comes with a file and line number you can check.
 
-> **How it works:** Ultimafy-Graph is a set of instructions and helper scripts. It does not index code itself. It works best with two optional open-source tools: [CodeGraph](https://github.com/colbymchenry/codegraph) answers precise questions ("who calls this function? which tests cover it?"), and [Graphify](https://github.com/Graphify-Labs/graphify) shows the big picture (how code and docs fit together, and which parts everything else depends on). If neither tool is installed, the skill still works with careful text search, just more slowly. This is called **Degraded Mode**.
-
----
-
-## Why Ultimafy-Graph?
-
-Left alone, a coding agent spends much of its time and tokens searching and re-reading files. It sometimes cites line numbers that don't exist, and it describes problems in jargon that non-engineers can't weigh.
-
-Ultimafy-Graph tackles this in four ways:
-
-1. **Spend less:** The agent tries the cheapest way to get an answer first: what it already knows, then the code index, then reading only the lines it needs. Costly AI processing of docs runs only with your consent. An optional log records what each task cost.
-2. **Answers you can check:** `verify_citations.py` confirms that every file and line the agent cites exists in your repo and contains the code it quotes. To call something "unused", the agent needs two separate pieces of evidence.
-3. **Safe by default:** Read-only work runs freely. Edits stay reversible on a branch. Merges, deploys, deletions and anything touching secrets wait for your approval.
-4. **Risk in plain English:** Findings such as "everything depends on this one file" or "this code changes often and has wide reach" become release risk, testing scope and effort ranges. Dollar figures appear only when you supply the rates.
+No servers, no MCP setup, no packages, no API keys. The index is a SQLite file in your repo (`.ultimafy/index.db`, git-ignored automatically). It refreshes itself on every run, and your code never leaves the machine.
 
 ---
 
-## Worked example: "Is this function safe to delete?"
+## Why
 
-A real run on [Hono](https://github.com/honojs/hono) (commit `4768f66`), with CodeGraph and Graphify indexed and the skill invoked. The model was Claude Sonnet 5.5.
+Left alone, a coding agent greps, reads file after file, and still gets the important questions wrong. In our own benchmark the plain agent:
 
-> **Question:** Is `getFilePath` in `src/utils/filepath.ts` used anywhere? Is it safe to delete it?
+- **called public API "unused".** It missed a `package.json` wildcard export (`"./utils/*"`), and one run said `package.json` didn't export the function at all.
+- **missed tests that reach a file indirectly.** "Which tests should I run?" was the weakest question for every setup we tried (64–86%).
+- **couldn't rank risky files** with evidence a manager could act on.
 
-**What the agent did (2 tool calls, ~11 s):**
-1. `rg -n -w getFilePath`: a word-boundary search of the whole repo.
-2. `graphify query "who uses getFilePath in src/utils/filepath.ts"`, plus a search for `filepath` in config files.
-
-**Its answer (trimmed):**
-
-> **No, don't delete it. Nothing in the app imports `getFilePath`, but it is part of the package's public API.**
->
-> **Usage in the repo** (`rg -w` and CodeGraph agree; both are `EXTRACTED`):
-> - **Internal callers:** none. The only non-test reference is its own definition at `src/utils/filepath.ts:12-30`.
-> - **Tests:** the `describe('getFilePath')` block at `src/utils/filepath.test.ts:60-72` exercises it.
->
-> **Public exposure** (why deleting is unsafe):
-> - `jsr.json:84` publishes `"./utils/filepath"`, so external consumers can import it directly.
-> - `package.json:276` has a `./utils/*` export wildcard, which also exposes it. This line came from the graphify query. I didn't read the file myself.
->
-> **Confidence:** high that nothing internal uses it. Whether external users depend on it is unknown, because that would be outside this repo, so I'd treat it as `AMBIGUOUS`.
-
-This shows the skill's main rules at work:
-- **Two independent checks** before calling anything unused: the index, and a word-boundary search that also covers configs.
-- **Confidence labels** on each claim.
-- **`file:line` citations** you can open. Every one above matches the source at that commit.
-
-The catch that matters is the `package.json` wildcard export. A plain agent without the indexes missed it in both of our test runs, and one run said `package.json` doesn't export the function at all. With the indexes installed, the agent found it with or without this skill.
+`ug.py` answers exactly those questions in one call, and `SKILL.md` adds the rules that stop the rest: two checks before calling anything unused, no invented line numbers, approval before destructive actions.
 
 ---
 
-## What to expect (and how to measure it)
+## What one call returns
 
-Ultimafy-Graph is a protocol, so its savings come from the engines it routes to and from the discipline it enforces (no re-reads, range reads, batched queries, no indexing tiny repos).
+A real run on [Hono](https://github.com/honojs/hono) at commit `4768f66` (512 files indexed in 0.7 s, then about 0.1 s per query):
 
-| Lever | Effect |
+```text
+$ python3 ug.py getFilePath
+== getFilePath
+DEF src/utils/filepath.ts:12-30 fn getFilePath (exported) | export const getFilePath = (options: FilePathOptions): string | undefined => {
+CALLERS 0 (no call sites in non-test code)
+TEST REFS 8 in 1 test files: src/utils/filepath.test.ts
+PUBLIC jsr.json:84 ./utils/filepath; package.json:276 ./utils/*
+USAGE no references outside its definition and tests: 2 code + 0 text files containing the word were checked; files >1MB, generated and ignored files were not
+TESTS run first: src/utils/filepath.test.ts
+RISK HIGH: public API (jsr.json:84 ./utils/filepath; package.json:276 ./utils/*)
+```
+
+Nothing in the repo calls it, **but deleting it would break downstream users**, because the wildcard export makes it public. The agent gets that answer in one call, with both manifest lines cited.
+
+```text
+$ python3 ug.py getPattern
+== getPattern
+DEF src/utils/url.ts:51-78 fn getPattern (exported) | export const getPattern = (label: string, next?: string): Pattern | null => {
+CALLERS 3:
+  src/helper/route/index.ts:125 in basePath [E]
+  src/router/trie-router/node.ts:38 in Node.insert [E]
+  src/utils/mount.ts:29 in getPathPrefixLength [E]
+...
+TESTS run first: src/helper/route/index.test.ts, src/hono.test.ts, src/router/trie-router/node.test.ts, src/utils/mount.test.ts, src/utils/url.test.ts
+TESTS also (imports it indirectly): src/middleware/method-not-allowed/index.test.ts, src/middleware/mount/index.test.ts, src/router/trie-router/router.test.ts
+RISK HIGH: public API (jsr.json:99 ./utils/url; package.json:276 ./utils/*); 33 files depend on it; dependents span 10 areas
+```
+
+### Checked against the benchmark's answer key
+
+We ran `ug.py` on the structural facts in the [benchmark](benchmark/) rubrics. These are facts checked against the Hono source. This was our own check, not the blind-graded agent benchmark, which has not been re-run for this version yet.
+
+| Question | Facts `ug.py` returned |
 |---|---|
-| `codegraph_explore` instead of grep→read loops | One call returns verbatim source plus callers. CodeGraph publishes its own with/without-MCP benchmarks in its README |
-| `GRAPH_REPORT.md` / `graphify query --budget` | Architecture answers from a cached graph instead of reading dozens of files |
-| Proportionate output and gates | No mandatory footers, ledger calls, or verifier runs on trivial answers |
-| Code-only graph refresh (the skill's `scripts/update.sh`) | Keeps indexes fresh with zero LLM tokens |
-
-**Measure it on your own repo:** run the same questions with and without the skill, and compare tool calls and tokens (`graphify benchmark`, or the skill's `scripts/cost_ledger.py` for per-task logs). Don't trust any number you haven't reproduced, including ours.
-
-**Our numbers:** the [benchmark](https://github.com/sri123-afk/Ultimafy-graph/tree/main/benchmark) asks six code questions on Hono in four setups (a plain agent, CodeGraph + Graphify alone, and both with this skill, left to load itself or invoked) and grades every answer blind. The engines raised accuracy from 82% to 91%. On those short questions the skill added no accuracy and cost about 35% more per question when invoked. Its rules target longer investigations and written deliverables, which the benchmark doesn't cover yet. The method, full results and the scripts to rerun it are all in that folder.
+| Is `getFilePath` safe to delete? | No internal callers; `package.json` `./utils/*` wildcard; `jsr.json` export |
+| Callers of `getPattern`, and the tests to run | All 3 callers with their enclosing functions; all 4 expected test groups |
+| Tests to run after changing `src/utils/cookie.ts` | All 7 expected test files (plus 12 broader suites listed as indirect, and 2 more counted at 4+ hops) |
+| Riskiest files in `src/` | `types.ts`, `context.ts`, `router.ts`, ranked by importers, with counts |
+| Entry point and dispatch for a request | `Hono.fetch` (`src/hono-base.ts:415`) → `Hono.#dispatch` (`:341`) |
 
 ---
 
-## Autonomy Tiers & Gates
+## How the agent uses it
+
+`SKILL.md` keeps the agent in one of three lanes:
+
+1. **Look up:** one `ug.py` call, then a short answer with `file:line`. No ceremony.
+2. **Before an edit:** state the callers, the risk and the tests to run. If the risk is HIGH on public API or a hub, ask first. Run the listed tests afterwards.
+3. **Audit, delete, write-up:** two independent checks before calling anything unused, citation checks on written reports (`verify_citations.py`), and templates for PR triage, risk registers and executive briefs.
+
+### Safety tiers
 
 | Tier | Scope | Gate |
 |---|---|---|
-| **T0** | Read-only answers, navigation, audits | Citations sound; `verify_citations.py` for written deliverables |
-| **T1** | Reversible edits on a branch | Build + type-check + affected tests green |
-| **T2** | Merge, deploy, migration, deletions, secrets | **Explicit human approval** |
-
-The agent **asks before editing** (it never refuses to analyze) when a change touches a god node, has a high blast radius, crosses a tier/language boundary, has no covering tests, or rests on `AMBIGUOUS` evidence. Thresholds live in one table in `SKILL.md` §5.
+| **T0** | Read-only answers, navigation, audits | Citations you can check; `verify_citations.py` for written deliverables |
+| **T1** | Reversible edits on a branch | Run the tests `ug.py` lists |
+| **T2** | Merge, deploy, migration, deleting files, secrets | **Explicit human approval every time** |
 
 ---
 
@@ -119,107 +120,86 @@ Install into `.agents/skills` as above and reference `ultimafy-graph/SKILL.md` i
 
 ---
 
-## Degraded Mode (Standalone / Zero-Dependency Mode)
+## Using `ug.py` yourself
 
-When neither engine is installed, Ultimafy-Graph runs in **Degraded Mode**: precise `rg -w` searches, range reads around hits (whole files only when small), lexical evidence tagged `INFERRED`, and one-line install guidance:
+It's a normal command-line tool, so you can use it without an agent:
 
 ```bash
-npm i -g @colbymchenry/codegraph && codegraph install -y -t auto   # CodeGraph + MCP wiring
-uv tool install graphifyy                                          # Graphify (PyPI name has two y's)
-bash ~/.claude/skills/ultimafy-graph/scripts/update.sh --init      # build both indexes locally, no LLM (use your install path)
+UG=~/.claude/skills/ultimafy-graph/scripts/ug.py    # wherever you installed the skill
+python3 $UG                                          # overview: areas, public entry points, hubs, churn
+python3 $UG parseConfig Router.match                 # symbols (Class.method for members)
+python3 $UG src/auth/ src/db/client.ts               # files or folders: dependents, tests, risk
+python3 $UG $(git diff --name-only main...HEAD)      # tests and risk for your branch
+python3 $UG --rebuild                                # rebuild the index from scratch
 ```
+
+| Line | Meaning |
+|---|---|
+| `DEF` | Where it is defined, its kind, whether it's exported, and the first line of the signature |
+| `CALLERS` | Call sites in non-test code, with the enclosing function. `[E]` = resolved through an import or the same file; `[I]` = name match only |
+| `REFS` / `IMPORTED AT` | Non-call uses (passed as a value, used as a type) and import lines |
+| `STRINGS` | The name appears in quotes: a hint of dynamic use (registries, reflection, config keys) |
+| `MENTIONS` | Hits in configs and docs (YAML, JSON, TOML, Markdown, SQL, Dockerfiles...) |
+| `PUBLIC` | The manifest line that publishes it: `package.json`/`jsr.json`/`deno.json` exports (wildcards included), barrel re-exports, `pyproject.toml` packages and scripts, exported Go identifiers |
+| `TESTS run first` / `also` | Tests that pair with, import or name it; tests 2–3 import hops away |
+| `RISK` | HIGH, MEDIUM or LOW, with the reasons (public API, hub, number of dependents, areas spanned, missing tests) |
+
+### Coverage and limits
+
+| | |
+|---|---|
+| Import graph (callers resolved, dependents, tests) | JavaScript/TypeScript (incl. `tsconfig` path aliases and workspace packages), Python, Go, Java/Kotlin |
+| Definitions only | Rust, C#, PHP, Swift, Ruby, C/C++ |
+| Word search | Every indexed text file, including configs and docs |
+| Speed | About 1 s per 2,000 files to build; changed files only after that. Queries usually take 0.1–0.2 s |
+| Needs | Python 3.9+ (tested on 3.9 and 3.15). Git is optional (used to respect `.gitignore` and to read churn) |
+
+It parses with patterns rather than a compiler, so it is static and approximate. Reflection, DI containers, string dispatch and calls through untyped receivers are invisible or show up as `[I]`. That's why the skill makes the agent check the `STRINGS` and `MENTIONS` lines and read the code before any "unused" verdict. If you already run [CodeGraph](https://github.com/colbymchenry/codegraph) or [Graphify](https://github.com/Graphify-Labs/graphify), the skill can use their tools too, but it doesn't need them.
 
 ---
 
-## Directory Structure
+## Benchmark
+
+The [benchmark](benchmark/) asks six code questions about Hono and grades every answer blind against facts checked in the source. The published results (2026-12-10) are for **v1.0.1, when this skill was a wrapper around CodeGraph and Graphify**. The indexes raised accuracy from 82% to 91%. The wrapper added no accuracy and cost about 35% more per question, mostly from loading its long instructions.
+
+This version answers to that result: it ships its own index and the instructions are about half as long. The harness now has two setups for it, E (skill left to load itself) and F (invoked), with no CodeGraph or Graphify, so it can be compared directly with the plain agent and with the engines. It hasn't been through the blind benchmark yet, so we're not claiming an improvement until it has. Don't trust any number you haven't reproduced, including ours.
+
+---
+
+## Directory structure
 
 ```
 ultimafy-graph/
-├── SKILL.md                               # Master protocol and progressive disclosure router (<500 lines)
-├── README.md                              # Public documentation and setup guide
-├── LICENSE                                # MIT License
-├── NOTICE                                 # Upstream notices
-├── ATTRIBUTION.md                         # Detailed upstream references and credits
-├── references/
-│   ├── mode-router.md                     # Intent routing matrix and 14 worked scenarios
-│   ├── tactical-playbook.md               # CodeGraph: verified CLI/MCP, impact, affected tests
-│   ├── strategic-playbook.md              # Graphify: verified CLI/MCP, cost split, clustering, exports
-│   ├── cost-governor.md                   # 7-rung cost ladder, budgets, stop rules, and ledger
-│   ├── logic-protocol.md                  # Evidence chains, confidence tags, and falsification
-│   ├── business-lens.md                   # Technical-to-business metric translation
-│   ├── workflows.md                       # 18 procedures (update, onboarding … bug root-cause, hotspots, upgrades, security flow)
-│   ├── output-templates.md                # Standardized response schemas with fill-in fields
-│   ├── tool-detection-and-fallbacks.md    # Engine setup, MCP configs, and graceful degradation
-│   └── evals.md                           # Verification prompts, pass criteria, and test runs
+├── SKILL.md                      # Lanes, rules, risk thresholds (what the agent loads)
+├── README.md
+├── LICENSE · NOTICE · ATTRIBUTION.md
 ├── scripts/
-│   ├── update.sh                          # "ultimafy-graph update": refresh stale indexes, no LLM tokens
-│   ├── detect_tools.sh                    # Engine, version, freshness & feature detector (JSON)
-│   ├── cost_ledger.py                     # Session cost, token, and hash-chained ledger (Python stdlib)
-│   ├── verify_citations.py                # Deterministic ground-truth citation verifier (Python stdlib)
-│   ├── preflight_estimate.py              # Ingestion volume and safety threshold checker (Python stdlib)
-│   └── package.sh                         # Package distribution bundles and generate checksums
-└── assets/
-    ├── exec-brief.template.md             # One-page executive summary template
-    ├── risk-register.template.md          # Architectural risk register template
-    └── pr-triage.template.md              # Pull request triage report template
+│   ├── ug.py                     # The code index (Python stdlib, single file)
+│   ├── verify_citations.py       # Checks every file:line in a report against the disk
+│   └── package.sh                # Builds release bundles (maintainers)
+├── references/                   # Loaded only when needed
+│   ├── workflows.md              # 13 step-by-step procedures (onboarding ... PR triage ... exec brief)
+│   ├── logic-protocol.md         # Evidence, confidence labels, negative claims, autonomy tiers
+│   ├── output-templates.md       # Response shapes for each kind of question
+│   ├── business-lens.md          # Turning findings into risk, effort ranges and plain language
+│   └── evals.md                  # Scenarios and pass criteria
+└── assets/                       # Exec brief, risk register and PR triage templates
+```
+
+## Maintainers
+
+```bash
+python3 -m unittest discover -s tests                              # ug.py tests (JS/TS, Python, Go fixtures)
+python3 ultimafy-graph/scripts/verify_citations.py --canary        # verifier self-test
+bash ultimafy-graph/scripts/package.sh                             # runs both, then builds dist/ + checksums
 ```
 
 ---
 
-## Tooling & Verification Commands
+## Attribution
 
-The helper scripts live in the skill's `scripts/` folder, not in your project. Run them from your project's root and point `SKILL_DIR` at wherever you installed the skill:
-
-```bash
-SKILL_DIR=~/.claude/skills/ultimafy-graph   # or .agents/skills/ultimafy-graph, ~/.opencode/skills/ultimafy-graph, ...
-```
-
-### 1. Detect Engines & Update Indexes
-```bash
-bash "$SKILL_DIR/scripts/detect_tools.sh" .        # JSON: binaries, versions, freshness, stale files
-bash "$SKILL_DIR/scripts/update.sh" --check        # dry run (exit 10 = stale)
-bash "$SKILL_DIR/scripts/update.sh"                # refresh only stale engines (codegraph sync + graphify update)
-bash "$SKILL_DIR/scripts/update.sh" --init         # first-time local index build
-python3 "$SKILL_DIR/scripts/preflight_estimate.py" .   # code vs LLM-bound cost split, sensitive files
-```
-
-### 2. Verify Citations (Ground Truth Gate)
-```bash
-# Validate citations from markdown response
-python3 "$SKILL_DIR/scripts/verify_citations.py" --input-file response.md
-
-# Run canary integrity checks
-python3 "$SKILL_DIR/scripts/verify_citations.py" --canary
-```
-
-### 3. Track Session Tokens and Audit Ledger
-```bash
-# View session token savings report
-python3 "$SKILL_DIR/scripts/cost_ledger.py" report
-
-# Verify cryptographic hash-chain integrity
-python3 "$SKILL_DIR/scripts/cost_ledger.py" verify
-```
-
-### 4. Build Release Packages (maintainers)
-From a clone of this repository:
-```bash
-bash ultimafy-graph/scripts/package.sh   # writes dist/ and fails if macOS ._ junk gets into an archive
-```
-
----
-
-## Attribution and Upstream References
-
-Ultimafy-Graph is inspired by and references foundational architectures from:
-
-* **CodeGraph** by Colby McHenry ([github.com/colbymchenry/codegraph](https://github.com/colbymchenry/codegraph)): Deterministic AST code intelligence, Tree-sitter kernel, SQLite WAL/FTS5 indexing, identifier sub-tokenization, and transitive test mapping.
-* **Graphify** by Safi Shamsi / Graphify Labs ([github.com/Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify)): Multimodal knowledge graph construction, Leiden community clustering, god-node centrality detection, cohesion scoring, and GraphRAG topological queries.
-
-See [ATTRIBUTION.md](ATTRIBUTION.md) and [NOTICE](NOTICE) for full citations and architectural details.
-
----
+`ug.py` is an independent implementation and contains no code from other projects. Its design draws on ideas from [CodeGraph](https://github.com/colbymchenry/codegraph) (local SQLite index, impact and affected tests), [Graphify](https://github.com/Graphify-Labs/graphify) (hubs, confidence tiers) and Aider's repo map (ranking files by references). See [ATTRIBUTION.md](ATTRIBUTION.md) and [NOTICE](NOTICE).
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE).
+[MIT](LICENSE).

@@ -34,6 +34,6 @@ Ultimafy-Graph synthesizes and builds upon the foundational research, algorithms
 
 ## License Notices
 
-Both upstream projects are distributed under permissive open-source licenses (MIT and Apache 2.0). Ultimafy-Graph incorporates the operational workflows, schemas, prompt protocols, and tool routing patterns inspired by these systems while providing an integrated, cost-governed execution environment for AI agents.
+Both upstream projects are distributed under permissive open-source licenses (MIT and Apache 2.0). Ultimafy-Graph does not depend on either project and contains none of their code: its index (`scripts/ug.py`) is an independent implementation in the Python standard library. The ideas credited above shaped its design: a local SQLite index, impact and test mapping, hub detection, and the `EXTRACTED` / `INFERRED` / `AMBIGUOUS` confidence tiers.
 
 Copies of the original licenses are maintained in their respective source repositories linked above.
