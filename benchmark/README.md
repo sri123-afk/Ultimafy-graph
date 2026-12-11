@@ -110,6 +110,7 @@ python3 -I benchmark/grade.py            # blind grading   -> benchmark/work/gra
 python3 -I benchmark/summarize.py        # Markdown tables
 ```
 
+- **Shell access:** the agent gets no general shell. `run.sh` allows only read-only commands: `ug.py` at the setup's own path, `graphify query/path/explain`, `codegraph explore`, `git log/show/diff/ls-files/blame`, and `grep`, `head`, `tail`, `wc`, `sort`, `uniq`, `cut`, `ls`, `cat`, `echo`, `sed -n`. Everything else is refused, including redirects to files, `sort -o`, `uniq in out`, `python3 -c` and shell loops. File edits, web access and subagents are off as well. The results published above (2026-12-11) were recorded before this change, with unrestricted Bash, in a throwaway clone of Hono. In those runs the agents made 46 shell calls. Under the new rules, 10 of them would be refused, because they use a `for` loop or `$(...)`. All 10 were in setups A and B on q6, and none were in E or F.
 - **Where things go:** everything is written to `benchmark/work/`, which is gitignored. Set `BENCH_WORK` to use another folder.
 - **Changing models:** `BENCH_MODEL` sets the agent model and `BENCH_GRADER_MODEL` sets the grader.
 - **Cost:** in our run each agent run cost about $0.07–$0.13, so two rounds of four setups (48 runs) cost about $4. Grading is extra, at one grader call per run.
