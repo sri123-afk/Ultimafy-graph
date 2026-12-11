@@ -1,6 +1,6 @@
 # Benchmark: does Ultimafy-Graph help?
 
-This harness asks the same code questions in four setups, then grades every answer blind against facts checked in the source. It measures accuracy, tool calls, tokens, cost and time.
+This harness asks the same code questions in up to six setups, then grades every answer blind against facts checked in the source. It measures accuracy, tool calls, tokens, cost and time.
 
 | Setup | What the agent has |
 |---|---|
@@ -8,8 +8,10 @@ This harness asks the same code questions in four setups, then grades every answ
 | **B** engines only | CodeGraph and Graphify, set up the way their own installers do it: CodeGraph MCP server and prompt hook, Graphify's `CLAUDE.md` section and hooks. |
 | **C** engines + skill (auto) | B plus this skill in `.claude/skills/`, left to load itself. |
 | **D** engines + skill (invoked) | Same as C, but every question starts with `/ultimafy-graph`. |
+| **E** standalone skill (auto) | The repo plus this skill only, left to load itself. No CodeGraph, no Graphify; the skill's own index (`ug.py`) is pre-built, as B's indexes are. |
+| **F** standalone skill (invoked) | Same as E, but every question starts with `/ultimafy-graph`. |
 
-Comparing B with C and D isolates what the skill adds beyond the engines themselves.
+Comparing B with C and D isolates what the skill adds beyond the engines. Comparing A and B with E and F tests whether the skill can stand on its own: the target is B's accuracy at A's cost or less.
 
 ## Method
 
@@ -30,7 +32,9 @@ Comparing B with C and D isolates what the skill adds beyond the engines themsel
   - A $3 cap per run.
 - **Citations:** every `path:line` in each answer is checked: the file must exist and the lines must be in range.
 
-## Results (2026-12-10)
+## Results (2026-12-10, skill v1.0.1)
+
+These results predate setups E and F. They measure v1.0.1, when the skill was a protocol wrapper around CodeGraph and Graphify; setups C and D now use the current standalone skill.
 
 Agent model: Claude Sonnet 5.5. Grader: Claude Opus 5.5. 2 runs per question per setup, 12 runs per setup. Setup C used the skill's original description.
 
@@ -63,12 +67,13 @@ The engines' hooks are the main competition. CodeGraph pastes related source int
 
 ## Run it yourself
 
-Needs `git`, `claude` (Claude Code), `codegraph` and `graphify` on your PATH, plus Python 3.
+Needs `git`, `claude` (Claude Code) and Python 3. Setups B, C and D also need `codegraph` and `graphify` on your PATH; without them `setup.sh` builds only A and E.
 
 ```bash
-bash benchmark/setup.sh                  # clone Hono at the pinned commit; build setups A, B, C (add --claude-md-pointer to test that variant)
-bash benchmark/run.sh 1 ABCD             # round 1 in all four setups (24 runs)
-bash benchmark/run.sh 2 ABCD             # round 2
+bash benchmark/setup.sh                  # clone Hono at the pinned commit; build setups A, B, C, E (add --claude-md-pointer to test that variant)
+bash benchmark/run.sh 1 ABEF             # round 1: plain, engines, standalone skill auto + invoked (24 runs)
+bash benchmark/run.sh 2 ABEF             # round 2
+bash benchmark/run.sh 1 CD               # optional: the skill on top of the engines
 python3 -I benchmark/analyze.py          # per-run metrics -> benchmark/work/runs.json
 python3 -I benchmark/grade.py            # blind grading   -> benchmark/work/grades.json
 python3 -I benchmark/summarize.py        # Markdown tables
@@ -76,5 +81,7 @@ python3 -I benchmark/summarize.py        # Markdown tables
 
 - **Where things go:** everything is written to `benchmark/work/`, which is gitignored. Set `BENCH_WORK` to use another folder.
 - **Changing models:** `BENCH_MODEL` sets the agent model and `BENCH_GRADER_MODEL` sets the grader.
-- **Cost:** in our run each agent run cost about $0.07–$0.13, so two rounds of all four setups (48 runs) cost about $4. Grading is extra, at one grader call per run.
+- **Cost:** in our run each agent run cost about $0.07–$0.13, so two rounds of four setups (48 runs) cost about $4. Grading is extra, at one grader call per run.
 - **Testing a change to the skill:** `setup.sh` copies the skill from this repo's `ultimafy-graph/` folder, so rerun it after editing.
+- **Index calls** in the tables count CodeGraph MCP/CLI, Graphify CLI and `ug.py` calls; `runs.json` also has `ug_calls` on its own.
+- **`cost_ledger.py`:** an optional per-task cost logger with a hash-chained log (`record`, `report`, `verify`). It used to ship inside the skill; it lives here now because it's a measuring tool.

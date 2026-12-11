@@ -82,10 +82,12 @@ for f in sorted(glob.glob(os.path.join(TDIR, '*.jsonl'))):
     rows.append({
         'setup': setup, 'q': qid, 'rep': rep, 'subtype': res.get('subtype'),
         'tool_calls': sum(tools.values()), 'tools': dict(tools),
+        # Index lookups: CodeGraph MCP/CLI, Graphify CLI, or the skill's own ug.py.
         'engine_calls': sum(v for k, v in tools.items() if k.startswith('mcp__codegraph'))
-                        + sum(1 for c in bash_cmds if re.search(r'\b(codegraph|graphify)\b', c)),
-        # D invokes the skill with a slash command, which does not show up as a Skill tool call.
-        'skill_loaded': setup == 'D' or any('ultimafy-graph' in s for s in skills),
+                        + sum(1 for c in bash_cmds if re.search(r'\b(codegraph|graphify|ug\.py)\b', c)),
+        'ug_calls': sum(1 for c in bash_cmds if re.search(r'\bug\.py\b', c)),
+        # D and F invoke the skill with a slash command, which does not show up as a Skill tool call.
+        'skill_loaded': setup in ('D', 'F') or any('ultimafy-graph' in s for s in skills),
         'protocol_markers': bool(PROTOCOL_MARKERS.search(text)),
         'cost_usd': res.get('total_cost_usd'), 'duration_s': round((res.get('duration_ms') or 0) / 1000, 1),
         'tokens_in': u.get('input_tokens', 0) + u.get('cache_read_input_tokens', 0) + u.get('cache_creation_input_tokens', 0),

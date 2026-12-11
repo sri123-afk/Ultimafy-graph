@@ -8,7 +8,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 WORK = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, 'work')
 runs = [r for r in json.load(open(os.path.join(WORK, 'runs.json'))) if 'answer' in r]
 grades = {(g['setup'], g['q'], g['rep']): g for g in json.load(open(os.path.join(WORK, 'grades.json')))}
-NAMES = {'A': 'A plain agent', 'B': 'B engines only', 'C': 'C engines + skill (auto)', 'D': 'D engines + skill (invoked)'}
+NAMES = {'A': 'A plain agent', 'B': 'B engines only', 'C': 'C engines + skill (auto)', 'D': 'D engines + skill (invoked)',
+         'E': 'E standalone skill (auto)', 'F': 'F standalone skill (invoked)'}
 mean = lambda xs: st.mean(xs) if xs else float('nan')
 
 for r in runs:
@@ -29,9 +30,9 @@ def stats(rs):
 by = collections.defaultdict(list)
 for r in runs:
     by[r['setup']].append(r)
-setups = [s for s in 'ABCD' if s in by]
+setups = [s for s in 'ABCDEF' if s in by]
 
-print('| Setup | Runs | Score | Tool calls | Engine calls | Input tokens | Output tokens | Cost/run | Time/run | Citations valid | Skill loaded |')
+print('| Setup | Runs | Score | Tool calls | Index calls | Input tokens | Output tokens | Cost/run | Time/run | Citations valid | Skill loaded |')
 print('|---|---|---|---|---|---|---|---|---|---|---|')
 for s in setups:
     b = stats(by[s])

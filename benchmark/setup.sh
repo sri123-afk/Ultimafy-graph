@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# setup.sh - Build the four benchmark setups on a pinned Hono checkout.
+# setup.sh - Build the benchmark setups on a pinned Hono checkout.
 #
 #   bash benchmark/setup.sh [--claude-md-pointer]
 #
@@ -9,9 +9,13 @@
 #       (codegraph MCP server + prompt hook, graphify CLAUDE.md section + hooks)
 #   C/  B + the ultimafy-graph skill from this repo in .claude/skills/
 #       (setup D reuses C/ and starts each question with /ultimafy-graph)
-# --claude-md-pointer  also add a one-line "load the ultimafy-graph skill first" note to C/CLAUDE.md
+#   E/  plain repo + the ultimafy-graph skill only: no CodeGraph, no Graphify.
+#       The skill's own index (ug.py) is built here, as B/C's indexes are.
+#       (setup F reuses E/ and starts each question with /ultimafy-graph)
+# --claude-md-pointer  also add a one-line "load the ultimafy-graph skill first" note to C/ and E/
 #
-# Needs: git, claude, codegraph, graphify. Writes only inside $BENCH_WORK.
+# Needs: git, claude, python3. B/ and C/ also need codegraph and graphify; without them
+# only A/ and E/ are built. Writes only inside $BENCH_WORK.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -22,8 +26,12 @@ HONO_COMMIT="${HONO_COMMIT:-4768f6665e5f5d3ed9c6dfe6ed80760669305fcc}"
 POINTER=false
 [ "${1:-}" = "--claude-md-pointer" ] && POINTER=true
 
-for bin in git claude codegraph graphify; do
+for bin in git claude python3; do
     command -v "$bin" >/dev/null || { echo "missing: $bin" >&2; exit 2; }
+done
+ENGINES=true
+for bin in codegraph graphify; do
+    command -v "$bin" >/dev/null || { echo "missing: $bin (skipping setups B, C, D)" >&2; ENGINES=false; }
 done
 
 mkdir -p "$WORK"
@@ -35,9 +43,12 @@ if [ ! -d "$WORK/base/.git" ]; then
 fi
 echo "Hono at $(git -C "$WORK/base" rev-parse --short HEAD)"
 
-for s in A B C; do rm -rf "${WORK:?}/$s"; cp -R "$WORK/base" "$WORK/$s"; done
+BUILD="A E"; $ENGINES && BUILD="A B C E"
+for s in $BUILD; do rm -rf "${WORK:?}/$s"; cp -R "$WORK/base" "$WORK/$s"; done
 
-for s in B C; do
+POINTER_TEXT='\n## ultimafy-graph\n\nFor any question about how this codebase works or what a change would affect, load the `ultimafy-graph` skill first and follow it.\n'
+
+$ENGINES && for s in B C; do
     (
         cd "$WORK/$s"
         codegraph init -y >/dev/null
@@ -48,12 +59,19 @@ for s in B C; do
     echo "$s: indexes built and engines wired"
 done
 
-mkdir -p "$WORK/C/.claude/skills"
-cp -R "$REPO_ROOT/ultimafy-graph" "$WORK/C/.claude/skills/ultimafy-graph"
-if $POINTER; then
-    printf '\n## ultimafy-graph\n\nFor any question about how this codebase works or what a change would affect, load the `ultimafy-graph` skill first and follow it.\n' >> "$WORK/C/CLAUDE.md"
-    echo "C: skill installed + CLAUDE.md pointer"
-else
-    echo "C: skill installed"
-fi
+install_skill() {  # setup-dir label
+    mkdir -p "$WORK/$1/.claude/skills"
+    cp -R "$REPO_ROOT/ultimafy-graph" "$WORK/$1/.claude/skills/ultimafy-graph"
+    rm -rf "$WORK/$1/.claude/skills/ultimafy-graph/.ultimafy"
+    if $POINTER; then
+        printf "$POINTER_TEXT" >> "$WORK/$1/CLAUDE.md"
+        echo "$1: skill installed + CLAUDE.md pointer"
+    else
+        echo "$1: skill installed"
+    fi
+}
+$ENGINES && install_skill C
+install_skill E
+# Build the skill's index now, like B/C's indexes, so no run pays for the first build.
+python3 "$WORK/E/.claude/skills/ultimafy-graph/scripts/ug.py" --root "$WORK/E" | head -1
 echo "Ready: $WORK"
