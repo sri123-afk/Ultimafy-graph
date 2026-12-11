@@ -86,7 +86,7 @@ We ran `ug.py` on the structural facts in the [benchmark](benchmark/) rubrics. T
 
 ## Installation
 
-Pick your agent's skills folder from the table, then run the block below. It downloads release v1.0.1, checks it against the SHA-256 pinned in this README, and unpacks it only if the hash matches.
+Pick your agent's skills folder from the table, then run the block below. It downloads release v2.0.0, checks it against the SHA-256 pinned in this README, and unpacks it only if the hash matches.
 
 | Agent | Global folder | Per-project folder |
 |---|---|---|
@@ -97,10 +97,10 @@ Pick your agent's skills folder from the table, then run the block below. It dow
 
 ```bash
 DEST=~/.claude/skills   # change to your agent's folder from the table
-SHA256=0a46c5b6b51e2edb1ae9b522f650b703ee89cd89a9cde1b492d8833115b89080
+SHA256=0cf26374e48539c4e1377b0f59a1c7813962e1df3347791f05fefdece04647fc
 TMP=$(mktemp -d)
 curl -fsSL -o "$TMP/ultimafy-graph.tar.gz" \
-  https://github.com/sri123-afk/Ultimafy-graph/releases/download/v1.0.1/ultimafy-graph.tar.gz
+  https://github.com/sri123-afk/Ultimafy-graph/releases/download/v2.0.0/ultimafy-graph.tar.gz
 echo "$SHA256  $TMP/ultimafy-graph.tar.gz" | shasum -a 256 -c - \
   && mkdir -p "$DEST" && tar -xzf "$TMP/ultimafy-graph.tar.gz" -C "$DEST"
 rm -rf "$TMP"
